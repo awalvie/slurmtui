@@ -84,6 +84,27 @@ func TestEscWhileTypingPutsBackTheFilterFromBefore(t *testing.T) {
 	waitNames(r, "n1 n2")
 }
 
+func TestPasteGoesIntoTheFilterAndCommandPrompts(t *testing.T) {
+	t.Parallel()
+	r := startOnNodes(t, idle("n1"), idle("n2"), idle("gpu1"))
+	waitNames(r, "gpu1 n1 n2")
+
+	r.send("/" + paste("^n"))
+	r.waitFor("┌ Nodes 2 · /^n ─")
+	waitNames(r, "n1 n2")
+	r.send(clearLine)
+	r.waitGone("/^n")
+	waitNames(r, "gpu1 n1 n2")
+	r.send(paste("!\ngpu"))
+	r.waitFor("┌ Nodes 2 · /! gpu ─")
+	r.send("\r")
+	waitNames(r, "n1 n2")
+
+	r.send(":" + paste("jo\nbs") + clearLine + paste("jobs") + "\r")
+	r.waitGone("┌ Nodes ")
+	r.waitFor("┌ Jobs ")
+}
+
 func TestBadFilterRegexIsAnError(t *testing.T) {
 	t.Parallel()
 	r := startOnNodes(t, idle("n1"))
@@ -107,6 +128,10 @@ func TestEscClearsFilterThenGoesBackOneCrumb(t *testing.T) {
 
 	r.send("\r")
 	r.waitFor("┌ Jobs 2 · on n1 ")
+	// esc goes back one step here, so the hint must not promise all jobs.
+	if s := r.screen(); strings.Contains(s, "all jobs") || !strings.Contains(s, "back") {
+		t.Fatalf("pushed scoped jobs view: want an esc back hint, got:\n%s", s)
+	}
 	r.send("/^1\r")
 	r.waitFor("┌ Jobs 1 · on n1 · 1 running · /^1 ─")
 

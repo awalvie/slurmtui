@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/awalvie/slurmtui/internal/slurm"
 	"github.com/charmbracelet/x/ansi"
@@ -23,8 +24,12 @@ func stateEntry(c stateClass, word string) legendEntry {
 	return legendEntry{glyph: c.glyph, style: c.style, word: word}
 }
 
-func suffixEntry(glyph, word string) legendEntry {
-	return legendEntry{glyph: glyph, style: keyStyle, word: word}
+func suffixEntries() []legendEntry {
+	entries := make([]legendEntry, len(slurm.NodeSuffixes))
+	for i, x := range slurm.NodeSuffixes {
+		entries[i] = legendEntry{glyph: x.Glyph, style: keyStyle, word: x.Meaning}
+	}
+	return entries
 }
 
 var legendGroups = []legendGroup{
@@ -40,16 +45,7 @@ var legendGroups = []legendGroup{
 		stateEntry(jobClasses[slurm.JobCompleting], "completing"),
 		stateEntry(jobClasses[slurm.JobCompleted], "completed"),
 	}},
-	{"Node suffixes", []legendEntry{
-		suffixEntry("*", "not responding"),
-		suffixEntry("~", "powered off"),
-		suffixEntry("#", "powering up"),
-		suffixEntry("!", "power down pending"),
-		suffixEntry("%", "powering down"),
-		suffixEntry("$", "maintenance"),
-		suffixEntry("@", "reboot requested"),
-		suffixEntry("^", "reboot issued"),
-	}},
+	{"Node suffixes", suffixEntries()},
 }
 
 const (
@@ -59,8 +55,6 @@ const (
 	helpRightInset = 2
 	helpColumnGap  = 4
 	helpMaxColumns = 3
-	helpMoreMarker = "↓ more"
-	helpLessMarker = "↑ more"
 	helpPaneTitle  = "Help"
 )
 
@@ -147,30 +141,46 @@ func helpLines(readOnly bool, room int) []string {
 	return lines
 }
 
-func (m Model) helpLayout() ([]string, int, int) {
-	width, _ := m.size()
-	room := width - 2*popupMargin - boxBorders - helpRightInset
-	lines := helpLines(m.session.ReadOnly, room)
-	rows := max(m.bodyHeight()-2*popupMargin-boxBorders-1, 1)
-	return lines, min(rows, len(lines)), min(widest(lines)+helpRightInset+boxBorders, width-2*popupMargin)
+// helpPopup is the help pop-up. It is a layer, not a frame, so that it
+// covers the view under it as the other pop-ups do and leaves the stack of
+// frames as it was (docs/ux.md, Describe, raw JSON and help).
+type helpPopup struct {
+	// top is the first row that shows.
+	top int
 }
 
-func (m Model) helpBox() []string {
-	lines, rows, width := m.helpLayout()
-	top := m.scrollTop(len(lines), rows)
-	shown := append([]string{}, lines[top:top+rows]...)
-	if top > 0 {
-		shown[0] = helpGroupInset + accentStyle.Render(helpLessMarker)
-	}
-	if top+rows < len(lines) {
-		shown[rows-1] = helpGroupInset + accentStyle.Render(helpMoreMarker)
-	}
-	shown = append(shown, "")
+func (m Model) openHelp() Model {
+	return m.pushLayer(helpPopup{})
+}
+
+func (h helpPopup) place() place { return helpKeys }
+
+func (h helpPopup) key(m Model, _ tea.KeyPressMsg) (Model, layer, tea.Cmd) { return m, h, nil }
+
+func (h helpPopup) paste(m Model, _ string) (Model, layer) { return m, h }
+
+func (h helpPopup) pausesRefresh() bool { return false }
+
+func (h helpPopup) page(m Model, width, height int) page {
+	lines := helpLines(m.session.ReadOnly, width-boxBorders-helpRightInset)
+	rows := max(height-boxBorders-1, 1)
+	return page{lines: lines, room: min(rows, len(lines))}
+}
+
+func (h helpPopup) view(m Model, width, height int) ([]string, string) {
+	p := h.page(m, width, height)
+	shown := append(p.marked(p.clamp(h.top)), "")
 	return box{
 		title:   titleStyle.Render(helpPaneTitle),
-		width:   width,
+		width:   min(widest(p.lines)+helpRightInset+boxBorders, width),
 		height:  len(shown) + boxBorders,
 		focused: true,
 		lines:   shown,
-	}.render()
+	}.render(), ""
+}
+
+func (h helpPopup) scroll(m Model, key string) (Model, layer, tea.Cmd) {
+	width, height := m.popupSize()
+	h.top = h.page(m, width, height).scrolled(h.top, key)
+	return m, h, nil
 }

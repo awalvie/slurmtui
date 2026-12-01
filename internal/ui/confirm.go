@@ -35,18 +35,10 @@ const (
 	focusKeep
 )
 
-type confirmOutcome int
-
-const (
-	stillOpen confirmOutcome = iota
-	keptAsItWas
-	keptUnchanged
-	submitted
-)
-
+// confirm is a dialog: it asks before slurmtui changes the cluster.
 type confirm struct {
 	spec    confirmSpec
-	input   string
+	input   textInput
 	focus   confirmFocus
 	problem string
 }
@@ -58,13 +50,34 @@ const (
 	buttonGap       = "    "
 )
 
-func newConfirm(spec confirmSpec) *confirm {
-	c := &confirm{spec: spec, focus: focusKeep}
+func newConfirm(spec confirmSpec) confirm {
+	c := confirm{spec: spec, focus: focusKeep}
 	if spec.field != nil {
 		c.focus = focusField
-		c.input = spec.field.value
+		c.input = textInput(spec.field.value)
 	}
 	return c
+}
+
+func (c confirm) place() place { return dialogs }
+
+// pausesRefresh is true: the jobs and the node in the dialog must not change
+// while the user decides.
+func (c confirm) pausesRefresh() bool { return true }
+
+// key types into the field when it has the focus.
+func (c confirm) key(m Model, msg tea.KeyPressMsg) (Model, layer, tea.Cmd) {
+	if c.focus == focusField {
+		c.input = c.input.edit(msg)
+	}
+	return m, c, nil
+}
+
+func (c confirm) paste(m Model, text string) (Model, layer) {
+	if c.focus == focusField {
+		c.input = c.input.paste(text)
+	}
+	return m, c
 }
 
 func (c confirm) focusOrder() []confirmFocus {
@@ -86,48 +99,52 @@ func (c confirm) moveFocus(delta int) confirm {
 	return c
 }
 
-func (c confirm) key(msg tea.KeyPressMsg) (confirm, confirmOutcome, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
-		return c, keptAsItWas, nil
-	case "tab":
-		return c.moveFocus(1), stillOpen, nil
-	case "shift+tab":
-		return c.moveFocus(-1), stillOpen, nil
-	case "enter":
-		if c.focus == focusKeep {
-			return c, keptAsItWas, nil
+// move is tab, shift-tab and the arrows. On the field, h and l are text.
+func (c confirm) move(m Model, key string) (Model, layer, tea.Cmd) {
+	switch {
+	case key == "tab":
+		return m, c.moveFocus(1), nil
+	case key == "shift+tab":
+		return m, c.moveFocus(-1), nil
+	case c.focus == focusField:
+		if key == "h" || key == "l" {
+			c.input += textInput(key)
 		}
-		if f := c.spec.field; f != nil && f.required && strings.TrimSpace(c.input) == "" {
-			c.problem = f.label + " is required"
-			return c, stillOpen, nil
-		}
-		if f := c.spec.field; f != nil && f.mustChange && c.input == f.value {
-			return c, keptUnchanged, nil
-		}
-		return c, submitted, c.spec.submit(c.input)
+	case key == "left" || key == "h":
+		c.focus = focusAction
+	case key == "right" || key == "l":
+		c.focus = focusKeep
 	}
-	if c.focus != focusField {
-		switch msg.String() {
-		case "left", "h":
-			c.focus = focusAction
-		case "right", "l":
-			c.focus = focusKeep
-		}
-		return c, stillOpen, nil
-	}
-	if msg.String() == "backspace" {
-		c.input = dropLastRune(c.input)
-		return c, stillOpen, nil
-	}
-	return c.typed(msg.Text), stillOpen, nil
+	return m, c, nil
 }
 
-func (c confirm) typed(text string) confirm {
-	if c.focus == focusField {
-		c.input += text
+func (c confirm) keep(m Model, _ string) (Model, layer, tea.Cmd) {
+	return m.say(flashInfo, c.spec.kept), nil, nil
+}
+
+// push is enter: it pushes the focused button. Enter on the field pushes
+// the action button.
+func (c confirm) push(m Model, key string) (Model, layer, tea.Cmd) {
+	f := c.spec.field
+	switch {
+	case c.focus == focusKeep:
+		return c.keep(m, key)
+	case f != nil && f.required && strings.TrimSpace(string(c.input)) == "":
+		c.problem = f.label + " is required"
+		return m, c, nil
+	case f != nil && f.mustChange && string(c.input) == f.value:
+		return m.say(flashInfo, strings.ToLower(f.label)+" unchanged"), nil, nil
 	}
-	return c
+	return m, nil, c.spec.submit(string(c.input))
+}
+
+// typeHint names the field that takes typed text. A dialog with no field
+// has no hint.
+func typeHint(m Model) string {
+	if f := layerOf[confirm](m).spec.field; f != nil {
+		return strings.ToLower(f.label)
+	}
+	return ""
 }
 
 func buttons(labels []string, focused int) string {
@@ -146,28 +163,31 @@ func centred(s string, width int) string {
 	return fitLeft(strings.Repeat(" ", max((width-ansi.StringWidth(s))/2, 0))+s, width)
 }
 
-func dialogWidth(screen int) int {
-	return min(max(screen/2-2, minDialogWidth), screen-2)
+// dialogWidth is half the screen width minus 2, but at least 64 cells, and
+// never wider than the room of a pop-up (docs/ux.md, Dialogs).
+func dialogWidth(room int) int {
+	screen := room + 2*popupMargin
+	return min(max(screen/2-2, minDialogWidth), room)
 }
 
 func (c confirm) field() string {
 	f := c.spec.field
 	if c.focus != focusField {
-		return dialogBodyInset + "  " + f.label + "  " + textStyle.Render(c.input)
+		return dialogBodyInset + "  " + f.label + "  " + textStyle.Render(string(c.input))
 	}
-	return dialogBodyInset + warnStyle.Render("▸ ") + f.label + "  " + textStyle.Render(c.input) + warnStyle.Render("█")
+	return dialogBodyInset + warnStyle.Render("▸ ") + f.label + "  " + textStyle.Render(string(c.input)) + warnStyle.Render("█")
 }
 
-func (c confirm) view(screen, height int) []string {
-	width := dialogWidth(screen)
+func (c confirm) view(_ Model, room, height int) ([]string, string) {
+	width := dialogWidth(room)
 	jobs := c.spec.jobs
 	without := c.lines(width, jobs.head, jobs.tail)
 	errorRows := 0
 	if c.spec.field != nil && c.problem == "" {
 		errorRows = 2
 	}
-	room := height - boxBorders - len(without) - errorRows
-	body := append(append(slices.Clone(jobs.head), jobs.shown(room)...), jobs.tail...)
+	rows := height - boxBorders - len(without) - errorRows
+	body := append(append(slices.Clone(jobs.head), jobs.shown(rows)...), jobs.tail...)
 	lines := c.lines(width, body)
 	return box{
 		title:  c.spec.colour.Bold(true).Render(c.spec.title),
@@ -175,7 +195,7 @@ func (c confirm) view(screen, height int) []string {
 		height: len(lines) + boxBorders,
 		colour: &c.spec.colour,
 		lines:  lines,
-	}.render()
+	}.render(), ""
 }
 
 func (c confirm) lines(width int, jobs ...[]string) []string {
@@ -191,12 +211,4 @@ func (c confirm) lines(width int, jobs ...[]string) []string {
 		lines = append(lines, "", dialogBodyInset+badStyle.Render(c.problem))
 	}
 	return append(lines, "")
-}
-
-func (c confirm) hints() []hint {
-	out := []hint{{"tab", "next button"}, {"enter", "confirm"}, {"esc", "keep"}}
-	if c.spec.field != nil {
-		out = append([]hint{{"type", "reason"}}, out...)
-	}
-	return out
 }

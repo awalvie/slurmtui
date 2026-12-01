@@ -2,8 +2,10 @@ package app_test
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/awalvie/slurmtui/internal/fakeslurm"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -153,4 +155,26 @@ func TestDialogsHaveABlankMarginInsideTheBody(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestErrorPopupOverADialogTakesKeysAndPaste(t *testing.T) {
+	t.Parallel()
+	cluster, r := startOnSecondNode(t, idle("n01"), idle("n02"))
+	release := cluster.Hold()
+	r.advance(5 * time.Second)
+	r.waitUntil("second nodes request", func() bool { return nodeRequests(cluster) == 2 })
+	r.send("D")
+	r.waitFor("▸ Reason  █")
+
+	cluster.SetStatus(http.StatusInternalServerError)
+	release()
+	r.waitFor("┌ Refresh failed ")
+	r.send(paste("bad DIMM") + "x")
+	r.waitFor("┌ Refresh failed ")
+	r.send("\r")
+
+	r.waitGone("┌ Refresh failed ")
+	r.waitFor("▸ Reason  █")
+	r.send(paste("bad DIMM"))
+	r.waitFor("▸ Reason  bad DIMM█")
 }

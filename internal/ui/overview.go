@@ -14,7 +14,7 @@ func (m Model) scopeJobs() Model {
 	if !ok {
 		return m
 	}
-	m.jobPane.scope = r.key
+	m.jobPane.scope = jobsOnNode{node: r.key}
 	m.focus = jobsView
 	m = m.withCursor(m.jobPane, m.table(m.jobPane).rows, 0)
 	return m.say(flashInfo, fmt.Sprintf("Jobs shows %s only · esc shows all jobs", r.key))
@@ -29,7 +29,9 @@ func (m Model) overview(width, height int) ([]string, error) {
 	nodesHeight := nodesPaneHeight(len(nodes.rows), height)
 	gap := m.blankUnderHeader()
 	top := m.paneOf(m.nodePane, nodes, m.focus == nodesView)
-	top.mark = m.jobPane.scope
+	if s, ok := m.jobPane.scope.(jobsOnNode); ok {
+		top.mark = s.node
+	}
 	lines := top.render(width, nodesHeight)
 	for range gap {
 		lines = append(lines, "")

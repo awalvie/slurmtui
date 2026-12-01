@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,20 +20,57 @@ func isDetail(v view) bool {
 }
 
 func (m Model) openDetail(kind view) Model {
-	return m.pushSelected(frame{kind: kind, of: m.current().kind})
+	of := m.current().kind
+	return m.pushSelected(func(key string) frame { return frame{kind: kind, target: target{of: of, key: key}} })
 }
 
-func (m Model) scrollTop(total, room int) int {
-	return max(min(m.cursors[m.top().id()].index, total-room), 0)
+// page is the text of a describe, JSON, help or error frame and the count
+// of rows that it shows at a time.
+type page struct {
+	lines []string
+	room  int
 }
 
-func (m Model) scroll(key string) (Model, tea.Cmd) {
-	total, room := len(m.detailLines(m.top())), m.detailRoom()
-	if m.top().kind == helpView {
-		lines, rows, _ := m.helpLayout()
-		total, room = len(lines), rows
+func (m Model) pageOf(f frame) page {
+	return page{lines: m.detailLines(f), room: m.detailRoom()}
+}
+
+func (p page) clamp(top int) int {
+	return max(min(top, len(p.lines)-p.room), 0)
+}
+
+// scrolled gives the first row that the frame shows. The cursor of the frame
+// keeps it.
+func (m Model) scrolled(f frame, p page) int {
+	return p.clamp(m.cursors[f.id()].index)
+}
+
+func (p page) shown(top int) []string {
+	return slices.Clone(p.lines[top:min(top+p.room, len(p.lines))])
+}
+
+const (
+	moreBelowMarker = "↓ more"
+	moreAboveMarker = "↑ more"
+)
+
+// marked gives the rows from top, as shown in a pop-up. When more rows are
+// above or below, the first or last row is a marker instead (docs/ux.md,
+// Describe, raw JSON and help).
+func (p page) marked(top int) []string {
+	shown := p.shown(top)
+	if top > 0 {
+		shown[0] = dialogBodyInset + accentStyle.Render(moreAboveMarker)
 	}
-	top := m.scrollTop(total, room)
+	if top+p.room < len(p.lines) {
+		shown[p.room-1] = dialogBodyInset + accentStyle.Render(moreBelowMarker)
+	}
+	return shown
+}
+
+// scrolled applies a scroll key to the first row that shows.
+func (p page) scrolled(top int, key string) int {
+	top = p.clamp(top)
 	switch key {
 	case "j", "down":
 		top++
@@ -41,9 +79,15 @@ func (m Model) scroll(key string) (Model, tea.Cmd) {
 	case "g":
 		top = 0
 	case "G":
-		top = total
+		top = len(p.lines)
 	}
-	return m.setCursor(m.top(), cursorAt{index: max(min(top, total-room), 0)}), nil
+	return p.clamp(top)
+}
+
+func (m Model) scroll(key string) (Model, tea.Cmd) {
+	f := m.top()
+	p := m.pageOf(f)
+	return m.setCursor(f, cursorAt{index: p.scrolled(m.scrolled(f, p), key)}), nil
 }
 
 const boxBorders = 2
@@ -60,20 +104,21 @@ func absolute(t time.Time) string {
 }
 
 func (m Model) detailLines(f frame) []string {
-	if f.of == jobsView {
-		j, ok := m.job(f.scope)
+	t := f.target
+	if t.of == jobsView {
+		j, ok := m.snapshot.Job(t.key)
 		switch {
 		case !ok:
-			return []string{dimStyle.Render(fmt.Sprintf("job %s is no longer in the reply from slurmrestd", f.scope))}
+			return []string{dimStyle.Render(fmt.Sprintf("job %s is no longer in the reply from slurmrestd", t.key))}
 		case f.kind == jsonView:
 			return rawLines(j.Raw)
 		}
 		return describeJob(j, m.timeLeftText(j, m.clock.Now()), m.clock.Now())
 	}
-	n, ok := m.node(f.scope)
+	n, ok := m.snapshot.Node(t.key)
 	switch {
 	case !ok:
-		return []string{dimStyle.Render(fmt.Sprintf("node %s is no longer in the reply from slurmrestd", f.scope))}
+		return []string{dimStyle.Render(fmt.Sprintf("node %s is no longer in the reply from slurmrestd", t.key))}
 	case f.kind == jsonView:
 		return rawLines(n.Raw)
 	}
@@ -168,10 +213,6 @@ func describeJob(j slurm.Job, timeLeft string, now time.Time) []string {
 	if j.StateDescription != "" {
 		state += " (" + j.StateDescription + ")"
 	}
-	reason := j.StateReason
-	if reason == "None" {
-		reason = ""
-	}
 	pending := j.State.Pending()
 	start, expected := absolute(j.StartTime), ""
 	if pending {
@@ -184,7 +225,7 @@ func describeJob(j slurm.Job, timeLeft string, now time.Time) []string {
 		value("Account", j.Account),
 		value("QOS", j.QOS),
 		{label: "State", value: class.cell(state), style: class.style},
-		value("Reason", reason),
+		value("Reason", j.StateReason),
 		value("Priority", strconv.FormatInt(j.Priority, 10)),
 		value("Dependency", j.Dependency),
 		value("Partition", j.Partition),
@@ -213,12 +254,11 @@ func (m Model) detailPane(f frame, width, height int) []string {
 	if f.kind == jsonView {
 		name = "JSON"
 	}
-	lines := m.detailLines(f)
-	top := m.scrollTop(len(lines), m.detailRoom())
-	lines = lines[top:min(top+m.detailRoom(), len(lines))]
+	p := m.pageOf(f)
+	lines := p.shown(m.scrolled(f, p))
 	for i, line := range lines {
 		lines[i] = " " + line
 	}
-	title := titleStyle.Render(name) + dimStyle.Render(factSeparator) + textStyle.Render(f.scope)
+	title := titleStyle.Render(name) + dimStyle.Render(factSeparator) + textStyle.Render(f.target.key)
 	return box{title: title, width: width, height: height, focused: true, lines: lines}.render()
 }

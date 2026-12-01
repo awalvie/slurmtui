@@ -114,26 +114,37 @@ func (s NodeState) only(flag string) bool {
 	return s.Base == "UNKNOWN" && len(s.Flags) == 1 && s.Flags[flag]
 }
 
+// NodeSuffix is one sinfo state suffix: the glyph after the state label and
+// the flag that sets it.
+type NodeSuffix struct {
+	Glyph   string
+	Flag    string
+	Meaning string
+	rank    int
+}
+
+// NodeSuffixes lists every suffix in the order that Help shows them. When a
+// node has more than one of the flags, the suffix with the lowest rank wins,
+// as in sinfo.
+var NodeSuffixes = []NodeSuffix{
+	{Glyph: "*", Flag: "NOT_RESPONDING", Meaning: "not responding", rank: 7},
+	{Glyph: "~", Flag: "POWERED_DOWN", Meaning: "powered off", rank: 5},
+	{Glyph: "#", Flag: "POWERING_UP", Meaning: "powering up", rank: 3},
+	{Glyph: "!", Flag: "POWER_DOWN", Meaning: "power down pending", rank: 6},
+	{Glyph: "%", Flag: "POWERING_DOWN", Meaning: "powering down", rank: 4},
+	{Glyph: "$", Flag: "MAINTENANCE", Meaning: "maintenance", rank: 0},
+	{Glyph: "@", Flag: "REBOOT_REQUESTED", Meaning: "reboot requested", rank: 2},
+	{Glyph: "^", Flag: "REBOOT_ISSUED", Meaning: "reboot issued", rank: 1},
+}
+
 func (s NodeState) suffix() string {
-	switch {
-	case s.has("MAINTENANCE"):
-		return "$"
-	case s.has("REBOOT_ISSUED"):
-		return "^"
-	case s.has("REBOOT_REQUESTED"):
-		return "@"
-	case s.has("POWERING_UP"):
-		return "#"
-	case s.has("POWERING_DOWN"):
-		return "%"
-	case s.has("POWERED_DOWN"):
-		return "~"
-	case s.has("POWER_DOWN"):
-		return "!"
-	case s.has("NOT_RESPONDING"):
-		return "*"
+	best := NodeSuffix{rank: len(NodeSuffixes)}
+	for _, x := range NodeSuffixes {
+		if s.has(x.Flag) && x.rank < best.rank {
+			best = x
+		}
 	}
-	return ""
+	return best.Glyph
 }
 
 func (s NodeState) Down() bool {

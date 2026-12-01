@@ -32,9 +32,9 @@ func (m Model) infoRows() []string {
 	}
 	return []string{
 		context,
-		row("Cluster", textStyle.Render(m.meta.Cluster)),
+		row("Cluster", textStyle.Render(m.snapshot.Meta.Cluster)),
 		row("User", user),
-		row("Slurm", textStyle.Render(m.meta.Version)),
+		row("Slurm", textStyle.Render(m.snapshot.Meta.Version)),
 		expires,
 	}
 }

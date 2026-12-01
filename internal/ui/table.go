@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/awalvie/slurmtui/internal/hostlist"
 	"github.com/awalvie/slurmtui/internal/slurm"
 )
 
@@ -34,35 +33,9 @@ type table struct {
 	err  error
 }
 
-type jobHosts struct {
-	hosts []string
-	err   error
-}
-
-func expandJobHosts(jobs []slurm.Job) map[string]jobHosts {
-	out := make(map[string]jobHosts, len(jobs))
-	for _, j := range jobs {
-		hosts, err := hostlist.Expand(j.Nodes)
-		if err != nil {
-			err = fmt.Errorf("job %s: nodes %q: %w", j.ID(), j.Nodes, err)
-		}
-		out[j.ID()] = jobHosts{hosts: hosts, err: err}
-	}
-	return out
-}
-
-func partitionsByName(partitions []slurm.Partition) map[string]slurm.Partition {
-	out := make(map[string]slurm.Partition, len(partitions))
-	for _, p := range partitions {
-		out[p.Name] = p
-	}
-	return out
-}
-
 type tableSpec struct {
 	name      string
-	scopeWord string
-	rows      func(m Model, scope string) ([]row, error)
+	all       func(m Model) ([]row, error)
 	facts     func(m Model, rows []row) []string
 	right     func(m Model) string
 	columns   []column
@@ -109,11 +82,10 @@ func jobGroup(s slurm.JobState) int {
 }
 
 var nodeTable = tableSpec{
-	name:      "Nodes",
-	scopeWord: "of",
-	rows:      Model.nodeRows,
-	facts:     func(m Model, _ []row) []string { return nodeProblemFacts(m.nodes) },
-	right:     func(m Model) string { return usableAllocation(m.nodes) },
+	name:  "Nodes",
+	all:   func(m Model) ([]row, error) { return m.nodeRows(m.snapshot.Nodes) },
+	facts: func(m Model, _ []row) []string { return nodeProblemFacts(m.snapshot.Nodes) },
+	right: func(m Model) string { return usableAllocation(m.snapshot.Nodes) },
 	columns: []column{
 		{name: "NAME", kind: fitColumn, size: 20},
 		{name: "STATE", kind: fitColumn},
@@ -131,11 +103,10 @@ var nodeTable = tableSpec{
 }
 
 var jobTable = tableSpec{
-	name:      "Jobs",
-	scopeWord: "on",
-	rows:      Model.jobRows,
-	facts:     func(_ Model, rows []row) []string { return jobGroupFacts(rows) },
-	right:     func(Model) string { return "" },
+	name:  "Jobs",
+	all:   func(m Model) ([]row, error) { return m.jobRows(m.snapshot.Jobs) },
+	facts: func(_ Model, rows []row) []string { return jobGroupFacts(rows) },
+	right: func(Model) string { return "" },
 	columns: []column{
 		{name: "ID", kind: fitColumn},
 		{name: "PARTITION", kind: fitColumn, size: 10},
@@ -183,17 +154,6 @@ func (m Model) nodeCells(n slurm.Node) ([]cell, error) {
 	}, err
 }
 
-func (m Model) timeLimit(j slurm.Job) (slurm.TimeLimit, error) {
-	if j.HasOwnTimeLimit() || !j.State.CanRunOut() {
-		return j.TimeLimit, nil
-	}
-	p, ok := m.partitions[j.Partition]
-	if !ok {
-		return slurm.TimeLimit{}, fmt.Errorf("job %s: partition %q is not in the partition list", j.ID(), j.Partition)
-	}
-	return p.JobTimeLimit(), nil
-}
-
 func timeLeftText(j slurm.Job, limit slurm.TimeLimit, now time.Time) string {
 	if limit.Unlimited && j.State.CanRunOut() {
 		return "UNLIMITED"
@@ -205,7 +165,7 @@ func timeLeftText(j slurm.Job, limit slurm.TimeLimit, now time.Time) string {
 }
 
 func (m Model) timeLeftText(j slurm.Job, now time.Time) string {
-	limit, err := m.timeLimit(j)
+	limit, err := m.snapshot.TimeLimitOf(j)
 	if err != nil {
 		return err.Error()
 	}
@@ -226,7 +186,7 @@ func (m Model) jobCells(j slurm.Job) ([]cell, error) {
 	if d, ok := j.Waited(now); ok {
 		elapsed = cell{text: age(d), style: dimStyle}
 	}
-	limit, err := m.timeLimit(j)
+	limit, err := m.snapshot.TimeLimitOf(j)
 	return []cell{
 		text(j.ID()),
 		text(j.Partition),
@@ -240,26 +200,10 @@ func (m Model) jobCells(j slurm.Job) ([]cell, error) {
 	}, err
 }
 
-func (m Model) nodeRows(scope string) ([]row, error) {
-	inJob := map[string]bool{}
-	if scope != "" {
-		h, ok := m.hosts[scope]
-		if !ok {
-			return nil, fmt.Errorf("job %s: not in the job list", scope)
-		}
-		if h.err != nil {
-			return nil, h.err
-		}
-		for _, host := range h.hosts {
-			inJob[host] = true
-		}
-	}
+func (m Model) nodeRows(nodes []slurm.Node) ([]row, error) {
 	var problem error
-	rows := make([]row, 0, len(m.nodes))
-	for _, n := range m.nodes {
-		if scope != "" && !inJob[n.Name] {
-			continue
-		}
+	rows := make([]row, 0, len(nodes))
+	for _, n := range nodes {
 		cells, err := m.nodeCells(n)
 		problem = cmp.Or(problem, err)
 		rows = append(rows, row{key: n.Name, name: n.Name, group: int(n.State.Class()), cells: cells})
@@ -267,20 +211,10 @@ func (m Model) nodeRows(scope string) ([]row, error) {
 	return rows, problem
 }
 
-func (m Model) jobRows(scope string) ([]row, error) {
+func (m Model) jobRows(jobs []slurm.Job) ([]row, error) {
 	var problem error
-	rows := make([]row, 0, len(m.jobs))
-	for _, j := range m.jobs {
-		if scope != "" {
-			h := m.hosts[j.ID()]
-			if h.err != nil {
-				problem = cmp.Or(problem, h.err)
-				continue
-			}
-			if !slices.Contains(h.hosts, scope) {
-				continue
-			}
-		}
+	rows := make([]row, 0, len(jobs))
+	for _, j := range jobs {
 		cells, err := m.jobCells(j)
 		problem = cmp.Or(problem, err)
 		rows = append(rows, row{key: j.ID(), name: j.Name, group: jobGroup(j.State), priority: j.Priority, cells: cells})
@@ -344,7 +278,7 @@ func (m Model) withBuiltTables() Model {
 
 func (m Model) buildTable(f frame) table {
 	spec := specOf(f.kind)
-	rows, err := spec.rows(m, f.scope)
+	rows, err := f.rows(m, spec)
 	sortRows(spec, rows, f.sortBy, f.reverse)
 	kept, filterErr := filterRows(rows, f.filter)
 	if filterErr != nil {
@@ -360,17 +294,24 @@ func (f frame) sortColumn() string {
 	return "STATE"
 }
 
-func (f frame) scopeFact(spec tableSpec) string {
-	if f.scope == "" {
+func (f frame) rows(m Model, spec tableSpec) ([]row, error) {
+	if f.scope == nil {
+		return spec.all(m)
+	}
+	return f.scope.rows(m)
+}
+
+func (f frame) scopeFact() string {
+	if f.scope == nil {
 		return ""
 	}
-	return spec.scopeWord + " " + f.scope
+	return f.scope.fact()
 }
 
 func (f frame) emptyText(spec tableSpec) string {
 	text := spec.empty
-	if f.scope != "" {
-		text += " " + f.scopeFact(spec)
+	if f.scope != nil {
+		text += " " + f.scope.fact()
 	}
 	if f.filter != "" {
 		text += " match /" + f.filter
@@ -392,7 +333,7 @@ type pane struct {
 
 func (m Model) paneOf(f frame, t table, focused bool) pane {
 	spec := specOf(f.kind)
-	title := paneTitle{name: spec.name, count: len(t.rows), focused: focused, scope: f.scopeFact(spec), filter: f.filter, facts: spec.facts(m, t.rows)}
+	title := paneTitle{name: spec.name, count: len(t.rows), focused: focused, scopeFact: f.scopeFact(), filter: f.filter, facts: spec.facts(m, t.rows)}
 	return pane{
 		spec:    spec,
 		title:   title,

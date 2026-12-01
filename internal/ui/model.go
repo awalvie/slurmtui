@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -14,9 +13,7 @@ import (
 )
 
 type Source interface {
-	Nodes(ctx context.Context) (slurm.Nodes, error)
-	Jobs(ctx context.Context) (slurm.Jobs, error)
-	Partitions(ctx context.Context) ([]slurm.Partition, error)
+	slurm.SnapshotReader
 	UpdateNode(ctx context.Context, name string, update slurm.NodeUpdate) error
 	CancelJob(ctx context.Context, id string) error
 }
@@ -27,7 +24,6 @@ const (
 	overviewView view = "overview"
 	nodesView    view = "nodes"
 	jobsView     view = "jobs"
-	helpView     view = "help"
 	describeView view = "describe"
 	jsonView     view = "json"
 )
@@ -41,33 +37,26 @@ type Session struct {
 }
 
 type Model struct {
-	source       Source
-	session      Session
-	halted       bool
-	clock        clock.Clock
-	interval     time.Duration
-	meta         slurm.Meta
-	nodes        []slurm.Node
-	jobs         []slurm.Job
-	partitions   map[string]slurm.Partition
-	hosts        map[string]jobHosts
-	stack        []frame
-	nodePane     frame
-	jobPane      frame
-	focus        view
-	err          error
-	width        int
-	height       int
-	command      *string
-	filtering    bool
-	filterBefore string
-	fetching     bool
-	lastOK       time.Time
-	cursors      map[string]cursorAt
-	built        map[frame]table
+	source   Source
+	session  Session
+	halted   bool
+	clock    clock.Clock
+	interval time.Duration
+	snapshot slurm.Snapshot
+	stack    []frame
+	nodePane frame
+	jobPane  frame
+	focus    view
+	err      error
+	width    int
+	height   int
+	fetching bool
+	lastOK   time.Time
+	cursors  map[frameID]cursorAt
+	built    map[frame]table
 
-	dialog        *confirm
-	alert         *alert
+	// layers are the pop-ups and prompts on top of the panes, the top last.
+	layers        []layer
 	flash         *flash
 	refreshQueued bool
 }
@@ -97,28 +86,14 @@ func (m Model) refresh() (Model, tea.Cmd) {
 }
 
 type snapshotMsg struct {
-	nodes      slurm.Nodes
-	jobs       slurm.Jobs
-	partitions []slurm.Partition
-	err        error
+	snapshot slurm.Snapshot
+	err      error
 }
 
 func fetch(source Source) tea.Cmd {
 	return func() tea.Msg {
-		ctx := context.Background()
-		nodes, err := source.Nodes(ctx)
-		if err != nil {
-			return snapshotMsg{err: err}
-		}
-		jobs, err := source.Jobs(ctx)
-		if err != nil {
-			return snapshotMsg{err: err}
-		}
-		partitions, err := source.Partitions(ctx)
-		if err != nil {
-			return snapshotMsg{err: err}
-		}
-		return snapshotMsg{nodes: nodes, jobs: jobs, partitions: partitions}
+		s, err := slurm.ReadSnapshot(context.Background(), source)
+		return snapshotMsg{snapshot: s, err: err}
 	}
 }
 
@@ -133,7 +108,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 	case refreshTickMsg:
 		next := m.after(m.interval, refreshTickMsg{})
-		if m.dialog != nil {
+		if m.refreshPaused() {
 			return m, next
 		}
 		m, cmd := m.refresh()
@@ -158,16 +133,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.err = nil
 		m.lastOK = m.clock.Now()
-		m.meta = msg.nodes.Meta
-		m.nodes = slices.Clone(msg.nodes.Nodes)
-		m.jobs = slices.Clone(msg.jobs.Jobs)
-		m.hosts = expandJobHosts(m.jobs)
-		m.partitions = partitionsByName(msg.partitions)
+		m.snapshot = msg.snapshot
 		m = m.anchorCursors()
 	case tea.PasteMsg:
-		if m.dialog != nil {
-			pasted := m.dialog.typed(singleLine(msg.Content))
-			m.dialog = &pasted
+		if _, open := m.topLayer(); open {
+			return m.layerPaste(msg.Content), nil
 		}
 	case tea.KeyPressMsg:
 		return m.key(msg)
@@ -180,31 +150,8 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
-	if m.alert != nil {
-		return m.alertKey(key), nil
-	}
-	if m.dialog != nil {
-		return m.dialogKey(msg)
-	}
-	if m.command != nil {
-		switch key {
-		case "enter":
-			cmd := *m.command
-			m.command = nil
-			return runCommand(m, cmd)
-		case "esc":
-			m.command = nil
-		case "backspace":
-			text := dropLastRune(*m.command)
-			m.command = &text
-		default:
-			text := *m.command + msg.Text
-			m.command = &text
-		}
-		return m, nil
-	}
-	if m.filtering {
-		return m.filterKey(msg), nil
+	if _, open := m.topLayer(); open {
+		return m.layerKey(msg)
 	}
 	return m.paneKey(key)
 }
@@ -253,11 +200,7 @@ func (m Model) View() tea.View {
 	if width < minWidth || height < minHeight {
 		return altView(outlineEdge + badStyle.Render(tooSmallText))
 	}
-	under := m
-	if m.top().kind == helpView {
-		under = m.pop()
-	}
-	base := under.withBuiltTables()
+	base := m.withBuiltTables()
 	lines := base.header(width)
 	for range m.blankUnderHeader() {
 		lines = append(lines, "")
@@ -269,17 +212,17 @@ func (m Model) View() tea.View {
 	for len(lines) < height-bottomLineHeight {
 		lines = append(lines, "")
 	}
-	lines = append(lines[:height-bottomLineHeight], m.bottomLine(width, problem))
-	screen := strings.Join(lines, "\n")
-	switch {
-	case m.alert != nil:
-		screen = overlaid(lines, m.alert.view(width), width, headerRows+m.blankUnderHeader(), m.bodyHeight())
-	case m.dialog != nil:
-		screen = overlaid(lines, m.dialog.view(width, m.bodyHeight()-2*popupMargin), width, headerRows+m.blankUnderHeader(), m.bodyHeight())
-	case m.top().kind == helpView:
-		screen = overlaid(lines, m.helpBox(), width, headerRows+m.blankUnderHeader(), m.bodyHeight())
+	var box []string
+	prompt := ""
+	if l, open := m.topLayer(); open {
+		boxWidth, boxHeight := m.popupSize()
+		box, prompt = l.view(m, boxWidth, boxHeight)
 	}
-	return altView(screen)
+	lines = append(lines[:height-bottomLineHeight], m.bottomLine(width, problem, prompt))
+	if box == nil {
+		return altView(strings.Join(lines, "\n"))
+	}
+	return altView(overlaid(lines, box, width, headerRows+m.blankUnderHeader(), m.bodyHeight()))
 }
 
 func (m Model) body(width, height int) ([]string, error) {

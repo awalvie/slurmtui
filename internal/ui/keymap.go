@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -20,12 +21,21 @@ const (
 	bothPanes
 	anywhere
 	detailPanes
-	dialogs
+	// commandLine holds the commands of the `:` prompt. Its keys are names.
 	commandLine
+	// The places of the layers (layer.go): each layer type has one.
+	dialogs
+	alertKeys
+	helpKeys
+	filterKeys
+	commandKeys
 )
 
 var paneTitles = map[place]string{nodesPane: "Nodes", jobsPane: "Jobs"}
 
+// binding is one row of the key table. Dispatch, the hints and Help read it.
+// The do of a row in a layer place uses on, so that it also gives the next
+// state of the layer.
 type binding struct {
 	keys      []string
 	shown     string
@@ -34,7 +44,7 @@ type binding struct {
 	help      string
 	otherPane string
 	writes    bool
-	hint      func(m Model, f frame) string
+	hint      func(m Model) string
 	do        func(m Model, key string) (Model, tea.Cmd)
 }
 
@@ -49,7 +59,7 @@ func (b binding) in(kind view) bool {
 	case jobsPane:
 		return kind == jobsView
 	case detailPanes:
-		return isDetail(kind) || kind == helpView
+		return isDetail(kind)
 	}
 	return false
 }
@@ -65,8 +75,8 @@ func just(f func(Model) Model) func(Model, string) (Model, tea.Cmd) {
 	return func(m Model, _ string) (Model, tea.Cmd) { return f(m), nil }
 }
 
-func label(text string) func(Model, frame) string {
-	return func(Model, frame) string { return text }
+func label(text string) func(Model) string {
+	return func(Model) string { return text }
 }
 
 func showView(v view) func(Model, string) (Model, tea.Cmd) {
@@ -106,17 +116,28 @@ func init() {
 		{keys: []string{"S", "shift+s"}, shown: "shift-s", place: bothPanes, help: "Sort by state, again to reverse", do: just(func(m Model) Model { return m.sortedBy(sortByState) })},
 		{keys: []string{"y"}, shown: "y", place: bothPanes, help: "Raw JSON", do: just(func(m Model) Model { return m.openDetail(jsonView) })},
 		{keys: []string{"/"}, shown: "/", place: bothPanes, help: "Filter (regex, ! inverts)", hint: Model.filterHint, do: just(Model.startFilter)},
-		{keys: []string{"esc"}, shown: "esc", place: anywhere, help: "Clear the filter, then the scope, then back", hint: Model.escHint, do: just(Model.back)},
+		{keys: []string{"esc"}, shown: "esc", place: bothPanes, help: "Clear the filter, then the scope, then back", hint: Model.escHint, do: just(Model.back)},
 		{keys: []string{"tab", "shift+tab"}, shown: "tab", place: bothPanes, help: "Other pane", hint: Model.tabHint, do: Model.tab},
 		{keys: []string{"ctrl+r"}, shown: "ctrl-r", place: anywhere, help: "Refresh now", do: func(m Model, _ string) (Model, tea.Cmd) { return m.refresh() }},
 		{keys: []string{"q"}, shown: "q", place: anywhere, help: "Quit; in describe, JSON and help, back", hint: Model.quitHint, do: Model.quitOrBack},
 		{keys: []string{"j", "down", "k", "up", "g", "G"}, shown: "j/k g/G", hintKey: "j/k", place: detailPanes, help: "Scroll", hint: label("scroll"), do: Model.scroll},
-		{shown: "esc", place: detailPanes, help: "Back", hint: label("back")},
-		{keys: []string{"?"}, shown: "?", place: anywhere, hint: Model.moreHint, do: just(Model.toggleHelp)},
+		{keys: []string{"esc"}, shown: "esc", place: detailPanes, help: "Back", hint: Model.escHint, do: just(Model.back)},
+		{keys: []string{"?"}, shown: "?", place: anywhere, hint: label("more"), do: just(Model.openHelp)},
 		{keys: []string{":"}, shown: ":", place: anywhere, do: just(Model.startCommand)},
-		{shown: "tab ←/→", place: dialogs, help: "Next field or button"},
-		{shown: "enter", place: dialogs, help: "Push the focused button"},
-		{shown: "esc", place: dialogs, help: "Keep, change nothing"},
+		{hintKey: "type", place: dialogs, hint: typeHint},
+		{keys: []string{"tab", "shift+tab", "left", "right", "h", "l"}, shown: "tab ←/→", hintKey: "tab", place: dialogs, help: "Next field or button", hint: label("next button"), do: on(confirm.move)},
+		{keys: []string{"enter"}, shown: "enter", place: dialogs, help: "Push the focused button", hint: label("confirm"), do: on(confirm.push)},
+		{keys: []string{"esc"}, shown: "esc", place: dialogs, help: "Keep, change nothing", hint: label("keep"), do: on(confirm.keep)},
+		{keys: []string{"j", "down", "k", "up", "g", "G"}, hintKey: "j/k", place: alertKeys, hint: alertScrollHint, do: on(alert.scroll)},
+		{keys: []string{"enter"}, shown: "enter", place: alertKeys, hint: label("ok"), do: on(closes[alert])},
+		{keys: []string{"esc"}, shown: "esc", place: alertKeys, hint: label("close"), do: on(closes[alert])},
+		{keys: []string{"j", "down", "k", "up", "g", "G"}, hintKey: "j/k", place: helpKeys, hint: label("scroll"), do: on(helpPopup.scroll)},
+		{keys: []string{"esc", "q", "?"}, shown: "esc", place: helpKeys, hint: label("back"), do: on(closes[helpPopup])},
+		{keys: []string{"ctrl+r"}, shown: "ctrl-r", place: helpKeys, do: func(m Model, _ string) (Model, tea.Cmd) { return m.refresh() }},
+		{keys: []string{"enter"}, shown: "enter", place: filterKeys, hint: label("keep"), do: on(closes[filterPrompt])},
+		{keys: []string{"esc"}, shown: "esc", place: filterKeys, hint: label("undo"), do: on(filterPrompt.undo)},
+		{keys: []string{"enter"}, shown: "enter", place: commandKeys, hint: label("run"), do: on(commandPrompt.run)},
+		{keys: []string{"esc"}, shown: "esc", place: commandKeys, hint: label("cancel"), do: on(closes[commandPrompt])},
 		{keys: []string{"ov", "overview"}, shown: ":ov", place: commandLine, help: "Overview (:overview)", do: showView(overviewView)},
 		{keys: []string{"no", "nodes"}, shown: ":no", place: commandLine, help: "Nodes view (:nodes)", do: showView(nodesView)},
 		{keys: []string{"j", "jobs"}, shown: ":j", place: commandLine, help: "Jobs view (:jobs)", do: showView(jobsView)},
@@ -158,14 +179,34 @@ func (m Model) paneKey(key string) (Model, tea.Cmd) {
 	return m.unknownKey(key), nil
 }
 
+// rowIn finds the row of a key in a layer place.
+func rowIn(p place, key string) (binding, bool) {
+	for _, b := range bindings {
+		if b.place == p && slices.Contains(b.keys, key) {
+			return b, true
+		}
+	}
+	return binding{}, false
+}
+
+// hints are the hints of the focused pane, for the header.
 func (m Model) hints() []hint {
-	f := m.current()
+	kind := m.current().kind
+	return m.hintsOf(func(b binding) bool { return b.in(kind) })
+}
+
+// hintsIn are the hints of a layer place.
+func (m Model) hintsIn(p place) []hint {
+	return m.hintsOf(func(b binding) bool { return b.place == p })
+}
+
+func (m Model) hintsOf(keep func(binding) bool) []hint {
 	var out []hint
 	for _, b := range bindings {
-		if b.hint == nil || !b.in(f.kind) || b.writes && m.session.ReadOnly {
+		if b.hint == nil || !keep(b) || b.writes && m.session.ReadOnly {
 			continue
 		}
-		if text := b.hint(m, f); text != "" {
+		if text := b.hint(m); text != "" {
 			out = append(out, hint{b.hintKeyText(), text})
 		}
 	}
@@ -181,10 +222,14 @@ func helpGroups() []helpGroup {
 	groups := []helpGroup{{name: "Nodes pane"}, {name: "Jobs pane"}, {name: "Both panes"}, {name: "Dialogs"}, {name: "Describe, JSON"}, {name: "Commands"}}
 	at := map[place]int{nodesPane: 0, jobsPane: 1, bothPanes: 2, anywhere: 2, dialogs: 3, detailPanes: 4, commandLine: 5}
 	for _, b := range bindings {
-		if b.help != "" {
-			g := &groups[at[b.place]]
-			g.bindings = append(g.bindings, b)
+		if b.help == "" {
+			continue
 		}
+		i, ok := at[b.place]
+		if !ok {
+			panic(fmt.Sprintf("binding %q has help text, but its place %d has no help group", b.shown, b.place))
+		}
+		groups[i].bindings = append(groups[i].bindings, b)
 	}
 	return groups
 }
@@ -198,14 +243,7 @@ func runCommand(m Model, name string) (Model, tea.Cmd) {
 	return m.say(flashWarning, ":"+name+" is not a command · ? lists the commands"), nil
 }
 
-func (m Model) moreHint(f frame) string {
-	if f.kind == helpView {
-		return ""
-	}
-	return "more"
-}
-
-func (m Model) drainHint(frame) string {
+func (m Model) drainHint() string {
 	n, ok := m.selectedNode()
 	if ok && n.State.InDrain() {
 		return "edit reason"
@@ -213,7 +251,7 @@ func (m Model) drainHint(frame) string {
 	return "drain"
 }
 
-func (m Model) resumeHint(frame) string {
+func (m Model) resumeHint() string {
 	n, ok := m.selectedNode()
 	if ok && (n.State.Resumable()) {
 		return "resume"
@@ -221,45 +259,38 @@ func (m Model) resumeHint(frame) string {
 	return ""
 }
 
-func (m Model) filterHint(f frame) string {
-	if f.filter != "" || f.kind == jobsView && f.scope != "" {
+// filterHint shows `/ filter` only when esc has no hint, so the two share one
+// place in the hints (docs/ux.md, Key hints).
+func (m Model) filterHint() string {
+	if m.esc().label != "" {
 		return ""
 	}
 	return "filter"
 }
 
-func (m Model) escHint(f frame) string {
-	switch {
-	case f.filter != "":
-		return "clear filter"
-	case f.kind == jobsView && f.scope != "":
-		return "all jobs"
-	}
-	return ""
+func (m Model) escHint() string {
+	return m.esc().label
 }
 
-func (m Model) quitHint(f frame) string {
-	if f.kind == nodesView || f.kind == jobsView {
+func (m Model) quitHint() string {
+	if kind := m.current().kind; kind == nodesView || kind == jobsView {
 		return "quit"
 	}
 	return ""
 }
 
 func (m Model) quitOrBack(string) (Model, tea.Cmd) {
-	switch kind := m.top().kind; {
-	case kind == helpView:
-		return m.toggleHelp(), nil
-	case isDetail(kind):
+	if isDetail(m.top().kind) {
 		return m.pop(), nil
 	}
 	return m, tea.Quit
 }
 
-func (m Model) tabHint(f frame) string {
+func (m Model) tabHint() string {
 	if m.top().kind != overviewView {
 		return ""
 	}
-	if f.kind == jobsView {
+	if m.current().kind == jobsView {
 		return "nodes pane"
 	}
 	return "jobs pane"
@@ -276,7 +307,7 @@ func (m Model) enterOnNode() Model {
 	if m.top().kind == overviewView {
 		return m.scopeJobs()
 	}
-	return m.pushSelected(frame{kind: jobsView})
+	return m.pushSelected(func(node string) frame { return frame{kind: jobsView, scope: jobsOnNode{node: node}} })
 }
 
 func (m Model) describe() Model {
@@ -284,28 +315,7 @@ func (m Model) describe() Model {
 }
 
 func (m Model) nodesOfJob() Model {
-	return m.pushSelected(frame{kind: nodesView})
-}
-
-func (m Model) toggleHelp() Model {
-	if m.top().kind == helpView {
-		return m.back()
-	}
-	return m.push(frame{kind: helpView, scope: string(m.current().kind)})
-}
-
-func (m Model) startCommand() Model {
-	empty := ""
-	m.command = &empty
-	return m
-}
-
-func (m Model) startFilter() Model {
-	m.filtering = true
-	f := m.current()
-	m.filterBefore = f.filter
-	f.filter = ""
-	return m.withCurrent(f)
+	return m.pushSelected(func(job string) frame { return frame{kind: nodesView, scope: nodesOfJob{job: job}} })
 }
 
 func (m Model) unknownKey(key string) Model {
@@ -314,21 +324,4 @@ func (m Model) unknownKey(key string) Model {
 
 func keyName(key string) string {
 	return strings.ReplaceAll(key, "+", "-")
-}
-
-func (m Model) filterKey(msg tea.KeyPressMsg) Model {
-	f := m.current()
-	switch msg.String() {
-	case "enter":
-		m.filtering = false
-		return m
-	case "esc":
-		m.filtering = false
-		f.filter = m.filterBefore
-	case "backspace":
-		f.filter = dropLastRune(f.filter)
-	default:
-		f.filter += msg.Text
-	}
-	return m.withCurrent(f)
 }

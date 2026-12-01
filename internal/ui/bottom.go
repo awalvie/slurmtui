@@ -7,11 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-const (
-	bottomGap         = "  "
-	filterPromptHelp  = "enter keep · esc undo"
-	commandPromptHelp = "enter run · esc cancel"
-)
+const bottomGap = "  "
 
 type flashLevel int
 
@@ -54,28 +50,16 @@ func (m Model) flashLine(problem error) (string, flashLevel) {
 	return "", flashInfo
 }
 
-func (m Model) prompt() (string, bool) {
-	switch {
-	case m.command != nil:
-		return m.promptLine(":", *m.command, commandPromptHelp), true
-	case m.filtering:
-		return m.promptLine("/", m.current().filter, filterPromptHelp+" · filtering "+specOf(m.current().kind).name), true
-	}
-	return "", false
-}
-
-func (m Model) promptLine(mark, text, help string) string {
-	return frameMargin + accentStyle.Bold(true).Render(mark) + textStyle.Render(text) + accentStyle.Render("█") + bottomGap + dimStyle.Render(help)
-}
-
-func (m Model) bottomLine(width int, problem error) string {
+// bottomLine shows the prompt or the hints of the top layer, else the
+// flash. The freshness is always at the right.
+func (m Model) bottomLine(width int, problem error, prompt string) string {
 	right := m.freshness() + outlineEdge
-	left, typing := m.prompt()
-	if hints := m.overlayHints(); hints != nil {
-		left, typing = hintLine(hints, max(width-ansi.StringWidth(right), 0)), true
-	}
-	if typing {
-		return fitLeft(left, max(width-ansi.StringWidth(right), 0)) + right
+	room := max(width-ansi.StringWidth(right), 0)
+	if l, open := m.topLayer(); open {
+		if prompt == "" {
+			prompt = hintLine(m.hintsIn(l.place()), room)
+		}
+		return fitLeft(prompt, room) + right
 	}
 	text, level := m.flashLine(problem)
 	text = singleLine(text)

@@ -88,12 +88,12 @@ func (b box) render() []string {
 }
 
 type paneTitle struct {
-	name    string
-	count   int
-	focused bool
-	scope   string
-	facts   []string
-	filter  string
+	name      string
+	count     int
+	focused   bool
+	scopeFact string
+	facts     []string
+	filter    string
 }
 
 func (t paneTitle) render() string {
@@ -102,8 +102,8 @@ func (t paneTitle) render() string {
 		name = titleStyle
 	}
 	out := name.Render(t.name) + " " + dimStyle.Render(strconv.Itoa(t.count))
-	if t.scope != "" {
-		out += dimStyle.Render(factSeparator) + textStyle.Render(t.scope)
+	if t.scopeFact != "" {
+		out += dimStyle.Render(factSeparator) + textStyle.Render(t.scopeFact)
 	}
 	for _, fact := range t.facts {
 		out += dimStyle.Render(factSeparator) + fact

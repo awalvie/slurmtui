@@ -196,6 +196,7 @@ The hints show the keys of the focused pane, in this order. They change with the
 - Full-screen `:nodes` and `:jobs`: the same hints, without the `tab` hint.
 - Describe and raw JSON: `j/k scroll`, `esc back`, `? more`. Help: `j/k scroll`, `esc back`.
 - Dialog: `tab next button`, `enter confirm`, `esc keep`. Drain dialog: `type reason` first.
+- Error pop-up: `enter ok`, `esc close`. When its text scrolls, `j/k scroll` first.
 - Read-only: no `D`, `U` or `ctrl-d` hint.
 - `y`, `N`, `S`, `g/G`, `:` commands and `ctrl-r` are only in help.
 
@@ -206,6 +207,7 @@ The hints show the keys of the focused pane, in this order. They change with the
 - Freshness: `● 3s` while the last refresh worked (`●` in `ok`, the age in `dim`). `○ stale 47s` after a failed refresh (`○` in `warn`, the text in `dim`). `○ no data` in `dim` before the first load completes (sofka `sync_indicator`).
 - Flash: info in `ok`, warning in `warn`, error in `bad`. A warning is a key that does nothing in the current place. An error is a failed refresh. If the flash does not fit, it is cut with `…`.
 - While the user types a filter: `/` in `accent` bold at column 1 (the border column), so the typed text starts in column 2, the text in `text`, a `█` cursor in `accent`, 2 spaces, then `enter keep · esc undo · filtering Nodes` in `dim`. A command uses `:` in the same form, with `enter run · esc cancel`.
+- Text fields: the filter, the `:` prompt, the dialog field and the setup form fields take the same keys (k9s). Type or paste to add text, `backspace` removes one character, `ctrl-u` clears the field. A paste puts a space for each line break, because a field holds one line.
 - While a dialog is open, the header is faded (Dialogs). Thus the bottom line shows the dialog hints at column 2, in the hint form, separated by ` · `. If they do not fit, slurmtui removes hints from the end, but keeps `enter confirm` and `esc keep`.
 
 ### Dialogs
@@ -243,7 +245,7 @@ The hints show the keys of the focused pane, in this order. They change with the
 - Edit reason body (`D` on a node with the DRAIN flag): `The node stays drained. Only the reason changes.`, the jobs on the node, then the Reason field with the current reason. Title ` Edit reason of n05 on prod (lamp) `. Buttons `Save` / `Keep`.
 - Resume body: `n02 takes new jobs again. Its reason is cleared.`, then `Reason: <reason>` and `Set by alice, 2h3m ago` in `dim`. The age uses the AGE format. A blank BY shows `an unknown user`. With no reason: `No reason is set.` in `dim`.
 - Cancel body: `Slurm stops job 4851. Its work is lost.` For an array record or a het job, the row that follows names the scope: `This stops all tasks of array 1234.` or `This stops all components of het job 1234.`
-- Input field: `▸ ` in `warn`, the label, 2 spaces, the value in `text`, and a `█` cursor in `warn`. Without the focus, `▸` and `█` do not show. The Drain field starts empty. A paste goes into the focused field, with each line break as a space.
+- Input field: `▸ ` in `warn`, the label, 2 spaces, the value in `text`, and a `█` cursor in `warn`. Without the focus, `▸` and `█` do not show. The Drain field starts empty. A paste goes into the focused field, with each line break as a space. `ctrl-u` clears the field (Bottom line, Text fields).
 - Buttons are on one row, in the centre, 4 spaces apart. A button is its label with 1 space on each side, and no brackets. The focused button is in `cursor`. Other buttons are in `dim` (k9s dialog).
 - An error from the dialog (for example `Reason is required`) is on a row under the buttons, in `bad`.
 - `esc` does the same as the `Keep` button (k9s).
@@ -252,9 +254,11 @@ The hints show the keys of the focused pane, in this order. They change with the
 
 - An error pop-up uses the dialog rules (width, fade, margin). Its border and title are in `bad`.
 - Refused action: title `Error`. The body is the action and target in bold (`Drain n05`, `Edit reason of n05`, `Resume n05`, `Cancel job 1234`), a blank row, then Slurm's full message. Long text wraps. It is never cut. Then one button, `OK`.
+- The pop-up is never taller than the body minus 2. When the text does not fit, the text scrolls with `j/k` and `g/G`, as in help. The title, the action and target, and the `OK` button stay. When more text is below, the last text row is `↓ more` in `accent`. When more text is above, the first text row is `↑ more` in `accent`.
 - Failed refresh: title `Refresh failed`. The body is the Context URL in bold, then the error. It opens when a refresh fails with a new error. The next failures with the same error do not open it again. A different error opens it again.
 - `enter` or `esc` closes it. Other keys do nothing.
-- The bottom line keeps the flash and the freshness. It shows no hints.
+- It opens on top of an open dialog, help or prompt. Until it closes, it gets all keys and pastes. Then the dialog, help or prompt under it gets them again.
+- The bottom line shows its hints (Key hints) and the freshness.
 - Refresh continues under an error pop-up.
 
 ### Forms
@@ -293,7 +297,7 @@ The setup form uses the dialog rules, plus these rules (sofka `draw_plugin_form`
 - Describe: one row for each field. The key is in `accent`, padded to 16 cells. The value is in `text`. An empty value is `—` in `dim`. The state value has its glyph and its class colour.
 - A group name (`CPU`, `Memory`, `Times`, `Files`) is in `key`, with a blank row above it.
 - Raw JSON: keys in `accent`, strings in `ok`, numbers, `true` and `false` in `warn`, `null`, brackets, colons and commas in `dim`. Indent is 2 spaces.
-- Help is a pop-up in the centre of the body, with the dialog fade and margin (Dialogs). Its frame is in `focus` with the title `Help`. It is as wide as its content plus 2 cells at the right, but never wider than the screen minus 2. It has one group for each place: `Nodes pane`, `Jobs pane`, `Both panes`, `Dialogs`, `Describe, JSON`, `Commands`. The group name is in `key`, 2 cells inside the border. Each key row is indented 2 more cells: the key in `key`, padded to the widest key of all groups plus 2, then the action in `text`. Thus all groups have the same key column. The groups go into 3 columns, 2 columns or 1 column: as many as the width holds. There is no blank row above the first group, and one blank row above the bottom border. `esc` or `?` goes back to the same view and cursor. The bottom line shows `j/k scroll · esc back`.
+- Help is a pop-up in the centre of the body, with the dialog fade and margin (Dialogs). Its frame is in `focus` with the title `Help`. It is as wide as its content plus 2 cells at the right, but never wider than the screen minus 2. It has one group for each place: `Nodes pane`, `Jobs pane`, `Both panes`, `Dialogs`, `Describe, JSON`, `Commands`. The group name is in `key`, 2 cells inside the border. Each key row is indented 2 more cells: the key in `key`, padded to the widest key of all groups plus 2, then the action in `text`. Thus all groups have the same key column. The groups go into 3 columns, 2 columns or 1 column: as many as the width holds. There is no blank row above the first group, and one blank row above the bottom border. `esc`, `q` or `?` goes back to the same view and cursor. Help opens at its first row. `ctrl-r` refreshes under it. The bottom line shows `j/k scroll · esc back`.
 - After the key groups, help shows two legend groups, with the same layout as the key groups. Each row has one entry: the glyph in the key column, in its state colour (suffixes in `key`), then the word in `text`:
   - `States`: `✕` down or failed, `◆` drain, `◐` mixed, `●` allocated, `○` idle, `◌` other, `◷` pending, `▶` running, `◼` completing, `✓` completed.
   - `Node suffixes`: `*` not responding, `~` powered off, `#` powering up, `!` power down pending, `%` powering down, `$` maintenance, `@` reboot requested, `^` reboot issued.
@@ -395,7 +399,7 @@ The Jobs pane of the Overview and the full-screen `:jobs` view use the same colu
 ## Refresh
 
 - One refresh in flight at a time. A tick that fires during a refresh is dropped.
-- Nodes, jobs and partitions are fetched together each tick. No `update_time`. Partitions give the time limit of a job with no limit of its own (`slurm-domain.md` §3).
+- Nodes, jobs and partitions are fetched together each tick into one `slurm.Snapshot`, which holds the rules that join them (hostlists, time limits). No `update_time`. Partitions give the time limit of a job with no limit of its own (`slurm-domain.md` §3).
 
 ## Read-only
 
@@ -411,7 +415,7 @@ The form opens when slurmtui cannot make a complete Context from the flags and e
 The form follows the Dialogs and Forms rules in Visual system.
 
 - `tab` / `shift-tab` (or `down` / `up`) move between fields. `enter` on a field moves to the next field. `enter` on `Test and save` starts the test. `enter` on `Quit` exits.
-- In a text field, type or paste to add text, `backspace` removes one character, and `ctrl-u` clears the field.
+- In a text field, type or paste to add text, `backspace` removes one character, and `ctrl-u` clears the field. A paste puts a space for each line break (Bottom line, Text fields).
 - On `Token source`, `left` / `right` (or `h` / `l`, `space`) change the source. The last field is `Key file:`, `Env var:` (default `SLURM_JWT`) or `Token:`.
 - The token source starts on `Env var` when the env var is set, and on `Key file` when it is not.
 - The test sends `GET /slurm/v0.0.45/ping` with the Token. A failure shows its error under the form, and the form stays open.

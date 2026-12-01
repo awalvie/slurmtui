@@ -204,6 +204,11 @@ func (r *run) waitFor(text string) {
 
 const escKey = "\x1b[27u"
 
+// paste wraps text in a bracketed paste, as a terminal sends it.
+func paste(text string) string {
+	return "\x1b[200~" + text + "\x1b[201~"
+}
+
 func (r *run) send(text string) {
 	if _, err := io.WriteString(r.input, text); err != nil {
 		r.t.Fatalf("send %q: %s", text, err)

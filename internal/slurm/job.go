@@ -100,10 +100,19 @@ func (j Job) NodeListOrReason() string {
 	if reason == "" {
 		reason = j.StateReason
 	}
-	if reason == "None" || reason == "" {
+	if reason == "" {
 		return ""
 	}
 	return "(" + reason + ")"
+}
+
+// reasonOf turns "None", which slurmrestd sends when no reason is set, into
+// an empty reason, so no screen shows it as a reason.
+func reasonOf(wire string) string {
+	if wire == "None" {
+		return ""
+	}
+	return wire
 }
 
 func (j Job) Elapsed(now time.Time) (time.Duration, bool) {
@@ -189,7 +198,7 @@ func (w wireJob) job(raw json.RawMessage) (Job, error) {
 		Raw:              raw,
 		ArrayTaskString:  w.ArrayTaskString,
 		State:            state,
-		StateReason:      w.StateReason,
+		StateReason:      reasonOf(w.StateReason),
 		StateDescription: w.StateDescription,
 		Partition:        w.Partition,
 		Name:             w.Name,

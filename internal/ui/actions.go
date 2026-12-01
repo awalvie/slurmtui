@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -29,26 +28,10 @@ type actionDoneMsg struct {
 }
 
 func (m Model) target() string {
-	if m.meta.Cluster == "" {
+	if m.snapshot.Meta.Cluster == "" {
 		return m.session.Context
 	}
-	return fmt.Sprintf("%s (%s)", m.session.Context, m.meta.Cluster)
-}
-
-func (m Model) node(name string) (slurm.Node, bool) {
-	at := slices.IndexFunc(m.nodes, func(n slurm.Node) bool { return n.Name == name })
-	if at < 0 {
-		return slurm.Node{}, false
-	}
-	return m.nodes[at], true
-}
-
-func (m Model) job(id string) (slurm.Job, bool) {
-	at := slices.IndexFunc(m.jobs, func(j slurm.Job) bool { return j.ID() == id })
-	if at < 0 {
-		return slurm.Job{}, false
-	}
-	return m.jobs[at], true
+	return fmt.Sprintf("%s (%s)", m.session.Context, m.snapshot.Meta.Cluster)
 }
 
 func (m Model) selectedNode() (slurm.Node, bool) {
@@ -56,7 +39,7 @@ func (m Model) selectedNode() (slurm.Node, bool) {
 	if !ok {
 		return slurm.Node{}, false
 	}
-	return m.node(r.key)
+	return m.snapshot.Node(r.key)
 }
 
 func (m Model) selectedJob() (slurm.Job, bool) {
@@ -64,7 +47,7 @@ func (m Model) selectedJob() (slurm.Job, bool) {
 	if !ok {
 		return slurm.Job{}, false
 	}
-	return m.job(r.key)
+	return m.snapshot.Job(r.key)
 }
 
 func runAction(subject, info string, act func(ctx context.Context) error) tea.Cmd {
@@ -89,7 +72,7 @@ func (m Model) openDrain() Model {
 	}
 	name, source := n.Name, m.source
 	w := drainWords(n)
-	m.dialog = newConfirm(confirmSpec{
+	m = m.pushLayer(newConfirm(confirmSpec{
 		title:  fmt.Sprintf("%s %s on %s", w.title, name, m.target()),
 		colour: warnStyle,
 		body:   []string{w.first, ""},
@@ -100,7 +83,7 @@ func (m Model) openDrain() Model {
 		submit: func(reason string) tea.Cmd {
 			return updateNode(source, w.title+" "+name, name, slurm.NodeUpdate{State: slurm.Drain, Reason: reason}, w.done)
 		},
-	})
+	}))
 	return m
 }
 
@@ -156,7 +139,7 @@ func (m Model) openResume() Model {
 		}
 		body = append(body, "Reason: "+n.Reason, dimStyle.Render(set))
 	}
-	m.dialog = newConfirm(confirmSpec{
+	m = m.pushLayer(newConfirm(confirmSpec{
 		title:  fmt.Sprintf("Resume %s on %s", name, m.target()),
 		colour: focusStyle,
 		body:   body,
@@ -165,7 +148,7 @@ func (m Model) openResume() Model {
 		submit: func(string) tea.Cmd {
 			return updateNode(source, "Resume "+name, name, slurm.NodeUpdate{State: slurm.Resume}, "resume of "+name+" accepted")
 		},
-	})
+	}))
 	return m
 }
 
@@ -179,7 +162,7 @@ func (m Model) openCancel() Model {
 	if target.Scope != "" {
 		body = append(body, "This stops "+target.Scope+".")
 	}
-	m.dialog = newConfirm(confirmSpec{
+	m = m.pushLayer(newConfirm(confirmSpec{
 		title:  fmt.Sprintf("Cancel job %s on %s", target.ID, m.target()),
 		colour: badStyle,
 		body:   body,
@@ -190,7 +173,7 @@ func (m Model) openCancel() Model {
 				return source.CancelJob(ctx, target.ID)
 			})
 		},
-	})
+	}))
 	return m
 }
 
@@ -201,27 +184,10 @@ func (m Model) reasonAge(n slurm.Node) string {
 	return age(m.clock.Now().Sub(n.ReasonChangedAt))
 }
 
-func (m Model) dialogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	next, outcome, cmd := m.dialog.key(msg)
-	switch outcome {
-	case stillOpen:
-		m.dialog = &next
-	case keptAsItWas:
-		m.dialog = nil
-		return m.say(flashInfo, next.spec.kept), nil
-	case keptUnchanged:
-		m.dialog = nil
-		return m.say(flashInfo, strings.ToLower(next.spec.field.label)+" unchanged"), nil
-	case submitted:
-		m.dialog = nil
-	}
-	return m, cmd
-}
-
 func (m Model) actionDone(msg actionDoneMsg) (Model, tea.Cmd) {
 	if msg.err != nil {
 		m.flash = nil
-		m.alert = &alert{title: actionErrorTitle, subject: msg.subject, message: msg.err.Error()}
+		m = m.openAlert(alert{title: actionErrorTitle, subject: msg.subject, message: msg.err.Error()})
 	} else {
 		m = m.say(flashInfo, msg.info)
 	}
@@ -253,26 +219,6 @@ const (
 	emptyByLayout    = "Mon 15:04"
 )
 
-func (m Model) runningOn(name string) ([]slurm.Job, []string) {
-	var on []slurm.Job
-	var problems []string
-	for _, j := range m.jobs {
-		if c := j.State.Class(); c != slurm.JobRunning && c != slurm.JobCompleting {
-			continue
-		}
-		h := m.hosts[j.ID()]
-		if h.err != nil {
-			problems = append(problems, badStyle.Render(h.err.Error()))
-			continue
-		}
-		if slices.Contains(h.hosts, name) {
-			on = append(on, j)
-		}
-	}
-	slices.SortFunc(on, func(a, b slurm.Job) int { return naturalCompare(b.ID(), a.ID()) })
-	return on, problems
-}
-
 func jobCount(n int) string {
 	if n == 1 {
 		return "1 job runs here"
@@ -288,7 +234,12 @@ type jobList struct {
 
 func (m Model) jobsOnNode(name string) jobList {
 	now := m.clock.Now()
-	on, problems := m.runningOn(name)
+	on, errs := m.snapshot.RunningOn(name)
+	slices.SortFunc(on, func(a, b slurm.Job) int { return naturalCompare(b.ID(), a.ID()) })
+	problems := make([]string, 0, len(errs))
+	for _, err := range errs {
+		problems = append(problems, badStyle.Render(err.Error()))
+	}
 	if len(on) == 0 {
 		return jobList{head: append(problems, dimStyle.Render("No jobs run on "+name+"."))}
 	}
@@ -296,7 +247,7 @@ func (m Model) jobsOnNode(name string) jobList {
 	var latest time.Duration
 	limited := true
 	for _, j := range on {
-		limit, err := m.timeLimit(j)
+		limit, err := m.snapshot.TimeLimitOf(j)
 		if err != nil {
 			list.head = append(list.head, badStyle.Render(err.Error()))
 		}

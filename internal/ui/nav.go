@@ -12,17 +12,37 @@ const (
 	sortByName  sortKey = "name"
 )
 
+// target is the row that a describe or JSON frame shows.
+type target struct {
+	of  view
+	key string
+}
+
+// frame is one view on the stack, or one Overview pane. Only nodes and jobs
+// frames have a scope, only describe and JSON frames have a target, and only
+// a help frame has over.
 type frame struct {
-	kind    view
-	of      view
-	scope   string
+	kind   view
+	scope  scope
+	target target
+	// over is the view under help. Help keeps one scroll offset for each.
+	over    view
 	filter  string
 	sortBy  sortKey
 	reverse bool
 }
 
-func (f frame) id() string {
-	return string(f.kind) + "(" + f.scope + ")"
+// frameID names the frames that share a cursor or a scroll offset: filter and
+// sort do not change it.
+type frameID struct {
+	kind   view
+	scope  scope
+	target target
+	over   view
+}
+
+func (f frame) id() frameID {
+	return frameID{kind: f.kind, scope: f.scope, target: f.target, over: f.over}
 }
 
 type cursorAt struct {
@@ -93,20 +113,46 @@ func (m Model) show(v view) Model {
 	return m
 }
 
-func (m Model) back() Model {
+// escStep is what esc does now, and the label of its hint. An empty label
+// shows no hint.
+type escStep struct {
+	label string
+	do    func(Model) Model
+}
+
+// esc is the one rule for esc: back and the hints both read it, so they
+// cannot drift.
+func (m Model) esc() escStep {
 	f := m.current()
-	if f.filter != "" {
-		f.filter = ""
-		return m.withCurrent(f)
+	switch {
+	case f.filter != "":
+		return escStep{label: "clear filter", do: func(m Model) Model {
+			f.filter = ""
+			return m.withCurrent(f)
+		}}
+	case len(m.stack) > 1:
+		label := "back"
+		if f.kind == nodesView || f.kind == jobsView {
+			// A pushed full-screen frame with a Scope goes back one step
+			// (ux.md, Navigation), so its hint says back, not "all jobs".
+			if f.scope == nil {
+				label = ""
+			}
+		}
+		return escStep{label: label, do: Model.pop}
+	case m.focus == jobsView && m.jobPane.scope != nil:
+		return escStep{label: m.jobPane.scope.escLabel(), do: func(m Model) Model {
+			m.jobPane.scope = nil
+			return m.say(flashInfo, "Jobs shows all jobs")
+		}}
 	}
-	if len(m.stack) > 1 {
-		return m.pop()
-	}
-	if m.focus == jobsView && m.jobPane.scope != "" {
-		m.jobPane.scope = ""
-		return m.say(flashInfo, "Jobs shows all jobs")
-	}
-	return m.say(flashWarning, "esc: nothing to clear · no filter and no node scope")
+	return escStep{do: func(m Model) Model {
+		return m.say(flashWarning, "esc: nothing to clear · no filter and no node scope")
+	}}
+}
+
+func (m Model) back() Model {
+	return m.esc().do(m)
 }
 
 func (m Model) sortedBy(key sortKey) Model {
@@ -136,7 +182,7 @@ func (m Model) withCursor(f frame, rows []row, i int) Model {
 func (m Model) setCursor(f frame, at cursorAt) Model {
 	cursors := maps.Clone(m.cursors)
 	if cursors == nil {
-		cursors = map[string]cursorAt{}
+		cursors = map[frameID]cursorAt{}
 	}
 	cursors[f.id()] = at
 	m.cursors = cursors
@@ -167,17 +213,16 @@ func (m Model) selectedRow() (row, bool) {
 	return rows[m.cursorIn(f, rows)], true
 }
 
-func (m Model) pushSelected(f frame) Model {
+func (m Model) pushSelected(next func(key string) frame) Model {
 	r, ok := m.selectedRow()
 	if !ok {
 		return m
 	}
-	f.scope = r.key
-	return m.push(f)
+	return m.push(next(r.key))
 }
 
 func (m Model) anchorCursors() Model {
-	frames := map[string]frame{}
+	frames := map[frameID]frame{}
 	for _, f := range append([]frame{m.nodePane, m.jobPane}, m.stack...) {
 		if f.kind == nodesView || f.kind == jobsView {
 			frames[f.id()] = f

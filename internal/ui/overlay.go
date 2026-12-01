@@ -35,20 +35,9 @@ func margined(box []string) []string {
 	return append(out, blank)
 }
 
-func (m Model) overlayHints() []hint {
-	switch {
-	case m.alert != nil:
-		return []hint{{"enter", "ok"}, {"esc", "close"}}
-	case m.dialog != nil:
-		return m.dialog.hints()
-	case m.top().kind == helpView:
-		return m.hints()
-	}
-	return nil
-}
-
+// overlaid draws a pop-up in the centre of the body. The layer that drew the
+// box made it fit in the body.
 func overlaid(lines []string, box []string, width, bodyTop, bodyHeight int) string {
-	box = clamped(box, bodyHeight-2*popupMargin)
 	return overlaidAt(lines, box, width, bodyTop, bodyHeight, max((bodyHeight-len(box))/2, popupMargin))
 }
 

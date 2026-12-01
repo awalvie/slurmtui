@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -181,4 +182,54 @@ func TestRefreshErrorOpensPopupOnce(t *testing.T) {
 	cluster.SetStatus(http.StatusOK)
 	r.advance(5 * time.Second)
 	r.waitFor("● 0s")
+}
+
+func TestLongErrorPopupScrollsAndCutsNothing(t *testing.T) {
+	t.Parallel()
+	cluster := fakeslurm.Start(t, fakeslurm.Cluster{Name: "lamp", Nodes: []fakeslurm.Node{idle("n1")}})
+	r := startSizedOn(t, cluster, 80, 24)
+	r.waitFor("┌ Nodes 1 ")
+	var descriptions []string
+	for i := range 12 {
+		descriptions = append(descriptions, fmt.Sprintf("slurmctld error %02d: unable to read the state of partition debug", i))
+	}
+	cluster.SetErrors(descriptions...)
+	r.advance(5 * time.Second)
+
+	r.waitFor("┌ Refresh failed ")
+	b := r.dialogBox("Refresh failed ")
+	r.checkMarginAround(b, 5)
+	rows := r.dialogRows(b)
+	if last := strings.TrimSpace(rows[len(rows)-4]); last != "↓ more" {
+		t.Fatalf("last message row = %q, want ↓ more above the OK button\n%s", last, r.screen())
+	}
+	if !strings.HasPrefix(r.bottomLine(), "  j/k scroll") {
+		t.Fatalf("bottom line = %q, want the scroll hint first", r.bottomLine())
+	}
+	seen := ""
+	for strings.Contains(strings.Join(rows, "\n"), "↓ more") {
+		if text := strings.Join(rows, "\n"); strings.Contains(text, "…") || !strings.Contains(text, cluster.URL) || !strings.Contains(text, "OK") {
+			t.Fatalf("pop-up cuts text, or lost the URL or the OK button\n%s", r.screen())
+		}
+		seen += strings.Join(rows, " ")
+		before := strings.Join(rows, "\n")
+		r.send("j")
+		r.waitUntil("the pop-up to scroll", func() bool { return strings.Join(r.dialogRows(r.dialogBox("Refresh failed ")), "\n") != before })
+		if got := r.dialogBox("Refresh failed "); got != b {
+			t.Fatalf("pop-up moved from %+v to %+v while it scrolled", b, got)
+		}
+		rows = r.dialogRows(b)
+	}
+	seen += strings.Join(rows, " ")
+	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	for _, d := range descriptions {
+		if !strings.Contains(squash(seen), squash(d)) {
+			t.Fatalf("scrolling never showed %q\nseen: %s", d, seen)
+		}
+	}
+	if first := strings.TrimSpace(rows[3]); first != "↑ more" {
+		t.Fatalf("first message row at the end = %q, want ↑ more\n%s", first, r.screen())
+	}
+	r.send(escKey)
+	r.waitGone("┌ Refresh failed ")
 }

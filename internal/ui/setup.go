@@ -90,7 +90,7 @@ func (m Setup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.PasteMsg:
 		if !m.testing {
-			m.editText(func(s string) string { return s + msg.Content })
+			m.editText(func(t textInput) textInput { return t.paste(msg.Content) })
 		}
 	case connectedMsg:
 		m.testing = false
@@ -107,31 +107,29 @@ func (m Setup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Setup) editText(change func(string) string) {
+// editText changes the focused text field. Draft holds plain strings for
+// the app package, so each field goes through a textInput here.
+func (m *Setup) editText(change func(textInput) textInput) {
+	edit := func(s *string) { *s = string(change(textInput(*s))) }
 	switch m.focus {
 	case nameField:
-		m.draft.Name = change(m.draft.Name)
+		edit(&m.draft.Name)
 	case urlField:
-		m.draft.URL = change(m.draft.URL)
+		edit(&m.draft.URL)
 	case caFileField:
-		m.draft.CAFile = change(m.draft.CAFile)
+		edit(&m.draft.CAFile)
 	case userField:
-		m.draft.User = change(m.draft.User)
+		edit(&m.draft.User)
 	case valueField:
 		switch m.draft.Kind {
 		case KeyFileToken:
-			m.draft.KeyFile = change(m.draft.KeyFile)
+			edit(&m.draft.KeyFile)
 		case EnvToken:
-			m.draft.Env = change(m.draft.Env)
+			edit(&m.draft.Env)
 		case PastedToken:
-			m.draft.Pasted = auth.Token(change(string(m.draft.Pasted)))
+			m.draft.Pasted = auth.Token(change(textInput(m.draft.Pasted)))
 		}
 	}
-}
-
-func dropLastRune(s string) string {
-	_, size := utf8.DecodeLastRuneInString(s)
-	return s[:len(s)-size]
 }
 
 func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -174,14 +172,7 @@ func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	switch key {
-	case "backspace":
-		m.editText(dropLastRune)
-	case "ctrl+u":
-		m.editText(func(string) string { return "" })
-	default:
-		m.editText(func(s string) string { return s + msg.Text })
-	}
+	m.editText(func(t textInput) textInput { return t.edit(msg) })
 	return m, nil
 }
 
