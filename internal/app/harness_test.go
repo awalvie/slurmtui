@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -660,4 +661,35 @@ func startReadOnly(t *testing.T, cluster *fakeslurm.Server) *run {
 	r := start(t, []string{"--readonly", "--url", cluster.URL}, map[string]string{"SLURM_JWT": aliceToken})
 	r.waitFor("┌ Nodes 1 ")
 	return r
+}
+
+var freshData = regexp.MustCompile(`● \d+s$`)
+
+// waitLoaded waits until the first refresh has put data on the screen. A
+// frame title such as "┌ Nodes " shows before the data, so a key sent after
+// it can act on an empty pane.
+func (r *run) waitLoaded() {
+	r.t.Helper()
+	r.waitUntil("the first data", func() bool { return freshData.MatchString(r.bottomLine()) })
+}
+
+// advanceToNextRefresh advances the clock by the default refresh interval
+// until slurmtui sends a new nodes request. slurmtui drops a tick that comes
+// while it still fetches (one refresh at a time), and a refresh that fails
+// with the same error shows nothing new on the screen. So a test that needs
+// the next refresh waits for its request, not for one tick.
+func (r *run) advanceToNextRefresh(cluster *fakeslurm.Server) {
+	r.t.Helper()
+	for range 5 {
+		before := nodeRequests(cluster)
+		r.advance(5 * time.Second)
+		deadline := time.Now().Add(waitLimit / 5)
+		for time.Now().Before(deadline) {
+			if nodeRequests(cluster) > before {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	r.t.Fatalf("no new nodes request after 5 refresh intervals\nscreen:\n%s", r.screen())
 }

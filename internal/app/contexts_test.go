@@ -191,8 +191,11 @@ func TestExpiredProvidedTokenStopsRefresh(t *testing.T) {
 	r := start(t, []string{"--url", cluster.URL}, map[string]string{"SLURM_JWT": providedToken("alice", expiry)})
 	r.waitFor("┌ Nodes 1 ")
 
+	// The second refresh brings a new node, so the test can see that it has
+	// ended: a tick that comes while it still runs is dropped.
+	cluster.SetNodes([]fakeslurm.Node{idle("n1"), idle("n2")})
 	r.advance(5 * time.Second)
-	r.waitUntil("second nodes request", func() bool { return nodeRequests(cluster) == 2 })
+	r.waitFor("┌ Nodes 2 ")
 	r.advance(5 * time.Second)
 
 	want := "SLURM_JWT expired at " + expiry.Local().Format(expiryLayout) + "; get a new token and restart"

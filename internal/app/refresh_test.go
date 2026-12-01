@@ -103,7 +103,7 @@ func TestFailedRefreshKeepsRowsAndShowsError(t *testing.T) {
 	r.send(escKey)
 	r.waitGone("┌ Refresh failed ")
 	cluster.SetStatus(http.StatusOK)
-	r.advance(5 * time.Second)
+	r.advanceToNextRefresh(cluster)
 	r.waitFor("● 0s")
 	if strings.Contains(r.screen(), "HTTP 500") {
 		t.Fatalf("error still shown after a good refresh:\n%s", r.screen())

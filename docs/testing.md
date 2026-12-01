@@ -7,6 +7,8 @@ Tests drive slurmtui through `app.Main`, as a user does, and check the screen an
 The harness is in `internal/app/harness_test.go`. The fake slurmrestd is in `internal/fakeslurm`. The fake clock is in `internal/clock`.
 
 - Wait for screen text with `waitFor` or `waitUntil`. Never sleep for a fixed time.
+- A frame title such as `┌ Nodes ` shows before the first data. Before you send a key, wait for the data: a counted title (`┌ Nodes 2 `) or `waitLoaded`, which waits for the `●` freshness on the bottom line. A key on an empty pane does nothing.
+- slurmtui drops a refresh tick that comes while a refresh still runs. After an action or a refresh, wait for its data on the screen before the next `advance`. When the next refresh shows nothing new (the same error again), use `advanceToNextRefresh`: it advances until slurmtui sends a new nodes request.
 - Wait for the final state before you assert, for example `Nodes 40 ` or `waitSelected`, not the first text that shows. Data can arrive in more than one frame. A test that passes locally can fail on the slower CI runner. CI runs `go test -race -count=5 ./internal/app/` to find these tests.
 - `screen()` gives the screen as one string, `lines()` as one string for each row.
 - Use `advance` to move the fake clock. It waits until slurmtui has armed its two steady timers (refresh and the 1-second footer tick). A new timer changes `steadyTimers`.
@@ -69,4 +71,5 @@ The seed jobs use all free CPUs, so a job that a test submits stays pending. Sub
 - **Colour:** the harness sets `CLICOLOR_FORCE=1`. Without it, Bubble Tea removes all colour from output that is not a TTY.
 - **Locking:** `SafeEmulator.CellAt` returns a pointer into the screen buffer. The harness holds its own lock (`termMu`) across each write and across each full read of cells.
 - **Escape:** a lone `\x1b` on the pipe never reaches slurmtui as `esc`, and it blocks the input after it (even ctrl-c). Send `escKey` (the kitty form `\x1b[27u`).
+- **Dropped ticks:** a test advanced the clock while a refresh still ran, so the tick was dropped and the expected refresh never came. The old waits looked only for a frame title, a request count or text that was already on the screen. CI failed on most runs. See the two bullets on waits in The harness.
 - **Timers:** slurmtui timers use the injected `clock.Clock`, never `tea.Tick` or `time.After`. `testing/synctest` does not work here, because goroutines that wait on httptest sockets are never "durably blocked".

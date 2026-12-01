@@ -171,7 +171,7 @@ func TestRefreshErrorOpensPopupOnce(t *testing.T) {
 	}
 
 	cluster.SetStatus(http.StatusUnauthorized)
-	r.advance(5 * time.Second)
+	r.advanceToNextRefresh(cluster)
 	_, text = r.errorPopup("Refresh failed")
 	if !strings.Contains(text, "HTTP 401") {
 		t.Fatalf("pop-up text = %q, want the new error", text)

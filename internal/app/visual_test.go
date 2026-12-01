@@ -665,6 +665,9 @@ func TestBottomLineShowsFreshnessAndFlash(t *testing.T) {
 	r.waitFor("Reason")
 	r.send("bad fan\r")
 	r.waitFor("drain of n1 accepted")
+	// The drain refreshes at once. Wait for that data, so the tick below does
+	// not come while that refresh still runs: such a tick is dropped.
+	r.waitFor("◆ drained")
 	if !isANSI(r.flashStyle("drain of n1").Fg, ansiGreen) {
 		t.Fatalf("info flash is not green: %q", r.bottomLine())
 	}

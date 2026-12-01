@@ -24,7 +24,7 @@ func startOnNodes(t *testing.T, nodes ...fakeslurm.Node) *run {
 	t.Helper()
 	cluster := fakeslurm.Start(t, fakeslurm.Cluster{Name: "lamp", Nodes: nodes})
 	r := startProvided(t, cluster)
-	r.waitFor("┌ Nodes ")
+	r.waitLoaded()
 	return r
 }
 

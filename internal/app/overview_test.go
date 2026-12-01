@@ -20,7 +20,7 @@ func manyNodes(n int) []fakeslurm.Node {
 func startOverviewSized(t *testing.T, width, height int, cluster fakeslurm.Cluster) *run {
 	t.Helper()
 	r := startSizedOn(t, fakeslurm.Start(t, cluster), width, height)
-	r.waitFor("┌ Jobs ")
+	r.waitLoaded()
 	return r
 }
 
