@@ -3,6 +3,7 @@ package ui
 import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"slices"
 	"strings"
 )
 
@@ -162,7 +163,7 @@ func (l layout) join(parts []string) string {
 	return strings.Join(parts, strings.Repeat(" ", l.gap))
 }
 
-func layoutColumns(cols []column, dropOrder []string, rows [][]cell, inner int) layout {
+func layoutColumns(cols []column, dropOrder [][]string, rows [][]cell, inner int) layout {
 	gap := narrowGap
 	if len(cols) > 1 {
 		spare := tableBudget(inner, len(cols), narrowGap) - sum(naturalWidths(cols, rows))
@@ -177,16 +178,11 @@ func layoutColumns(cols []column, dropOrder []string, rows [][]cell, inner int) 
 		return layout{columns: c, widths: columnWidths(c, naturalWidths(c, r), tableBudget(inner, len(c), gap)), keep: keep, gap: gap}
 	}
 	l := measure()
-	for _, name := range dropOrder {
+	for _, names := range dropOrder {
 		if sum(l.widths) <= tableBudget(inner, len(l.columns), gap) {
 			break
 		}
-		for k, i := range keep {
-			if cols[i].name == name {
-				keep = append(keep[:k:k], keep[k+1:]...)
-				break
-			}
-		}
+		keep = slices.DeleteFunc(slices.Clone(keep), func(i int) bool { return slices.Contains(names, cols[i].name) })
 		l = measure()
 	}
 	return l

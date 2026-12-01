@@ -16,12 +16,12 @@ The start screen is the Overview. It has four bands, from top to bottom: the hea
  Expires  18:00                         U     resume
 
  ┌ Nodes 40 · ◆ 2 draining · ◆ 2 drained · ✕ 2 down ─────────────────────────── cpu 56% · mem 54% ┐
- │ NAME  STATE ↑          CPU  MEM(GiB)  GRES  BY     AGE   REASON                                │
- │▌n07   ✕ down*         0/64     0/256        slurm  5m    Not responding                        │
- │ n23   ✕ down*         0/64     0/256        slurm  12m   Not responding                        │
- │ n05   ◆ draining     64/64   250/256   4/4  alice  2h3m  bad DIMM slot 3, ticket INC-20417, w… │
- │ n06   ◆ drained       0/64     0/256   0/4  root   3d4h  GPU 2 fell off the bus (Xid 79); nvi… │
- │ n21   ◆ drained       0/64     0/256        bob    6h    kernel panic after OFED update, wait… │
+ │ NAME  STATE ↑     CPU ALLOC  CPU TOTAL  MEM ALLOC  MEM TOTAL  REASON                           │
+ │▌n07   ✕ down*             0         64        0.0      256.0  Not responding                   │
+ │ n23   ✕ down*             0         64        0.0      256.0  Not responding                   │
+ │ n05   ◆ draining         64         64      250.0      256.0  bad DIMM slot 3, ticket INC-204… │
+ │ n06   ◆ drained           0         64        0.0      256.0  GPU 2 fell off the bus (Xid 79)… │
+ │ n21   ◆ drained           0         64        0.0      256.0  kernel panic after OFED update,… │
  │ n30   ◆ draining     48/64   180/256   1/4  alice  40m   nvlink errors on GPU 1 and 3 (ECC un… │
  └────────────────────────────────────────────────────────────────────────────────────────────────┘
 
@@ -154,11 +154,11 @@ Each column has a kind:
 
 | View | Fit (cap) | Flex (weight) |
 |---|---|---|
-| Nodes | NAME (20), STATE, CPU, MEM(GiB), GRES, BY (12), AGE | REASON (1) |
+| Nodes | NAME (20), STATE, CPU ALLOC, CPU TOTAL, MEM ALLOC, MEM TOTAL, GRES ALLOC, GRES TOTAL, BY (12), AGE | REASON (1) |
 | Jobs | ID, PARTITION (10), USER (12), STATE, TIME, TIME_LEFT, NODES | NAME (1), NODELIST(REASON) (3) |
 
 - A Fit width uses all rows of the pane, also the rows out of its window. Thus the widths do not change when the window scrolls.
-- CPU, MEM(GiB), GRES, TIME, TIME_LEFT and NODES are right-aligned. All other columns are left-aligned.
+- The CPU, MEM and GRES columns, TIME, TIME_LEFT and NODES are right-aligned. All other columns are left-aligned.
 
 The budget that remains after the Fit columns goes to the Flex columns (sofka waterfall):
 
@@ -315,18 +315,18 @@ The setup form uses the dialog rules, plus these rules (sofka `draw_plugin_form`
 - Data from Slurm that slurmtui cannot parse (bad hostlist, bad GRES string, unknown shape) is an error in the flash naming the field and value, never a guess. A field of the wrong JSON type gives `node "n1": cpus: "sixty-four" is not int`.
 - Terminal smaller than 80x24: the screen shows only `terminal too small (80x24 minimum)` in `bad`, on the top row from column 2 (Grid). No frame.
 - Narrow terminals: first the logo goes, then the hint grid (Header). Then each pane removes columns in its order, until the budget of Column widths holds:
-  - Nodes: BY, AGE, GRES. Then REASON is cut.
+  - Nodes: BY, AGE, then GRES ALLOC and GRES TOTAL together, then MEM ALLOC and MEM TOTAL together. Then REASON is cut. An allocated value never shows without its total.
   - Jobs: TIME_LEFT, PARTITION, NODES, USER, TIME. Then NAME and NODELIST(REASON) are cut.
 - The right text of the Nodes title (`cpu 56% · mem 54%`) goes when it does not fit (Frames).
 
 ## Nodes view
 
-The Nodes pane of the Overview and the full-screen `:nodes` view use the same columns: NAME, STATE, CPU, MEM(GiB), GRES, BY, AGE, REASON.
+The Nodes pane of the Overview and the full-screen `:nodes` view use the same columns: NAME, STATE, CPU ALLOC, CPU TOTAL, MEM ALLOC, MEM TOTAL, GRES ALLOC, GRES TOTAL, BY, AGE, REASON.
 
 - Default sort: by severity, then natural by name (`n2` before `n10`). The severity order is the node class order of State glyphs: down, drain, mixed, allocated, idle, other.
 - STATE: the glyph, then the sinfo long label, lowercase, with one suffix character (`draining`, `drained`, `idle*`, `idle~`). Rules in `slurm-domain.md` §1.
-- CPU: `alloc_cpus/cpus`. MEM(GiB): `alloc_memory/real_memory` in GiB (MiB/1024), one decimal below 10. This is allocation, not load.
-- GRES: GPUs in use over GPUs configured, for example `1/4`. Blank on a node with no GPU. Rule in `slurm-domain.md` §5.
+- CPU ALLOC and CPU TOTAL: `alloc_cpus` and `cpus`. MEM ALLOC and MEM TOTAL: `alloc_memory` and `real_memory` in GiB (MiB/1024), always with one decimal. This is allocation, not load. Each number has its own column, as in the k9s Nodes view (CPU, CPU/A, MEM, MEM/A), so the numbers line up.
+- GRES ALLOC and GRES TOTAL: GPUs in use and GPUs configured, for example `1` and `4`. Both blank on a node with no GPU. Rule in `slurm-domain.md` §5.
 - BY (`reason_set_by_user`), AGE (`reason_changed_at`, k9s age format `2d3h`), REASON. A reason with a blank BY means slurmrestd could not resolve the user.
 - Partitions are not a column. They are in describe.
 

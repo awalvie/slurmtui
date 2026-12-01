@@ -54,12 +54,9 @@ func age(d time.Duration) string {
 	return fmt.Sprintf("%dy", hours/24/365)
 }
 
+// gib always shows one decimal, so the values of a column line up.
 func gib(mib int64) string {
-	v := float64(mib) / 1024
-	if v < 10 {
-		return strconv.FormatFloat(v, 'f', 1, 64)
-	}
-	return strconv.FormatFloat(v, 'f', 0, 64)
+	return strconv.FormatFloat(float64(mib)/1024, 'f', 1, 64)
 }
 
 func naturalCompare(a, b string) int {

@@ -136,8 +136,8 @@ func TestNodeColumnsShowUsageAndReason(t *testing.T) {
 	r.waitFor("┌ Nodes 2 ")
 
 	want := map[string]string{
-		"STATE": "◆ draining", "CPU": "48/64", "MEM(GiB)": "180/256",
-		"GRES": "1/4", "REASON": "bad DIMM slot 3", "BY": "alice", "AGE": "2d3h",
+		"STATE": "◆ draining", "CPU ALLOC": "48", "CPU TOTAL": "64", "MEM ALLOC": "180.0", "MEM TOTAL": "256.0",
+		"GRES ALLOC": "1", "GRES TOTAL": "4", "REASON": "bad DIMM slot 3", "BY": "alice", "AGE": "2d3h",
 	}
 	row := r.rowByName("n02")
 	for col, v := range want {
@@ -146,18 +146,18 @@ func TestNodeColumnsShowUsageAndReason(t *testing.T) {
 		}
 	}
 	smallRow := r.rowByName("n10")
-	if got := smallRow.cells["MEM(GiB)"]; got != "0.5/8.0" {
-		t.Errorf("n10 MEM(GiB) = %q, want 0.5/8.0", got)
+	if got := smallRow.cells["MEM ALLOC"] + "/" + smallRow.cells["MEM TOTAL"]; got != "0.5/8.0" {
+		t.Errorf("n10 MEM ALLOC/MEM TOTAL = %q, want 0.5/8.0", got)
 	}
-	if got, want := r.columnNames(), "NAME STATE CPU MEM(GiB) GRES BY AGE REASON"; got != want {
+	if got, want := r.columnNames(), "NAME STATE CPU ALLOC CPU TOTAL MEM ALLOC MEM TOTAL GRES ALLOC GRES TOTAL BY AGE REASON"; got != want {
 		t.Errorf("columns = %q, want %q", got, want)
 	}
-	for _, col := range []string{"CPU", "MEM(GiB)", "GRES"} {
+	for _, col := range []string{"CPU ALLOC", "CPU TOTAL", "MEM ALLOC", "MEM TOTAL", "GRES ALLOC", "GRES TOTAL"} {
 		if !r.rightAligned(col) {
 			t.Errorf("%s is not right-aligned\nscreen:\n%s", col, r.screen())
 		}
 	}
-	for _, col := range []string{"GRES", "REASON", "BY", "AGE"} {
+	for _, col := range []string{"GRES ALLOC", "GRES TOTAL", "REASON", "BY", "AGE"} {
 		if smallRow.cells[col] != "" {
 			t.Errorf("n10 %s = %q, want blank", col, smallRow.cells[col])
 		}
@@ -302,8 +302,13 @@ func TestGresShowsGPUsInUseOverGPUsConfigured(t *testing.T) {
 	r.waitFor("┌ Nodes 6 ")
 
 	for _, tc := range cases {
-		if got := r.rowByName(tc.name).cells["GRES"]; got != tc.want {
-			t.Errorf("%s gres %q used %q: GRES = %q, want %q", tc.name, tc.gres, tc.used, got, tc.want)
+		cells := r.rowByName(tc.name).cells
+		got := cells["GRES ALLOC"] + "/" + cells["GRES TOTAL"]
+		if got == "/" {
+			got = ""
+		}
+		if got != tc.want {
+			t.Errorf("%s gres %q used %q: GRES ALLOC/GRES TOTAL = %q, want %q", tc.name, tc.gres, tc.used, got, tc.want)
 		}
 	}
 }

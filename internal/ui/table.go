@@ -34,12 +34,15 @@ type table struct {
 }
 
 type tableSpec struct {
-	name      string
-	all       func(m Model) ([]row, error)
-	facts     func(m Model, rows []row) []string
-	right     func(m Model) string
-	columns   []column
-	dropOrder []string
+	name    string
+	all     func(m Model) ([]row, error)
+	facts   func(m Model, rows []row) []string
+	right   func(m Model) string
+	columns []column
+	// dropOrder lists the columns to drop on a narrow screen, first entry
+	// first. The columns of one entry go together, so a used value never
+	// shows without its total.
+	dropOrder [][]string
 	byState   func(a, b row) int
 	byName    func(a, b row) int
 	empty     string
@@ -89,14 +92,17 @@ var nodeTable = tableSpec{
 	columns: []column{
 		{name: "NAME", kind: fitColumn, size: 20},
 		{name: "STATE", kind: fitColumn},
-		{name: "CPU", kind: fitColumn, right: true},
-		{name: "MEM(GiB)", kind: fitColumn, right: true},
-		{name: "GRES", kind: fitColumn, right: true},
+		{name: "CPU ALLOC", kind: fitColumn, right: true},
+		{name: "CPU TOTAL", kind: fitColumn, right: true},
+		{name: "MEM ALLOC", kind: fitColumn, right: true},
+		{name: "MEM TOTAL", kind: fitColumn, right: true},
+		{name: "GRES ALLOC", kind: fitColumn, right: true},
+		{name: "GRES TOTAL", kind: fitColumn, right: true},
 		{name: "BY", kind: fitColumn, size: 12},
 		{name: "AGE", kind: fitColumn},
 		{name: "REASON", kind: flexColumn, size: 1},
 	},
-	dropOrder: []string{"BY", "AGE", "GRES"},
+	dropOrder: [][]string{{"BY"}, {"AGE"}, {"GRES ALLOC", "GRES TOTAL"}, {"MEM ALLOC", "MEM TOTAL"}},
 	byState:   nodesBySeverity,
 	byName:    naturalByName,
 	empty:     "no nodes",
@@ -118,7 +124,7 @@ var jobTable = tableSpec{
 		{name: "NODES", kind: fitColumn, right: true},
 		{name: "NODELIST(REASON)", kind: flexColumn, size: 3},
 	},
-	dropOrder: []string{"TIME_LEFT", "PARTITION", "NODES", "USER", "TIME"},
+	dropOrder: [][]string{{"TIME_LEFT"}, {"PARTITION"}, {"NODES"}, {"USER"}, {"TIME"}},
 	byState:   jobsByGroupAndPriority,
 	byName:    jobsByName,
 	empty:     "no jobs",
@@ -131,23 +137,28 @@ func specOf(v view) tableSpec {
 	return nodeTable
 }
 
-func gresCell(n slurm.Node) (string, error) {
+// gresCells gives the GPUs in use and the GPUs configured, or two blanks for
+// a node with no GPU.
+func gresCells(n slurm.Node) (alloc, total string, err error) {
 	gpus, has, err := n.GPUs()
 	if err != nil || !has {
-		return "", err
+		return "", "", err
 	}
-	return fmt.Sprintf("%d/%d", gpus.Used, gpus.Configured), nil
+	return strconv.FormatInt(gpus.Used, 10), strconv.FormatInt(gpus.Configured, 10), nil
 }
 
 func (m Model) nodeCells(n slurm.Node) ([]cell, error) {
-	gres, err := gresCell(n)
+	gresAlloc, gresTotal, err := gresCells(n)
 	text := func(s string) cell { return cell{text: s, style: textStyle} }
 	return []cell{
 		text(n.Name),
 		nodeStateCell(n.State),
-		text(fmt.Sprintf("%d/%d", n.AllocCPUs, n.CPUs)),
-		text(gib(n.AllocMemory) + "/" + gib(n.RealMemory)),
-		text(gres),
+		text(strconv.Itoa(n.AllocCPUs)),
+		text(strconv.Itoa(n.CPUs)),
+		text(gib(n.AllocMemory)),
+		text(gib(n.RealMemory)),
+		text(gresAlloc),
+		text(gresTotal),
 		text(n.ReasonSetBy),
 		text(m.reasonAge(n)),
 		text(n.Reason),

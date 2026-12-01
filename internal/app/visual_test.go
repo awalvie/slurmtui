@@ -311,7 +311,7 @@ func TestStateIsAsWideAsTheWidestStateInThePane(t *testing.T) {
 		// NAME holds n1 and n2, so it is as wide as its header. What is
 		// left between NAME and STATE is the gap.
 		gap := at["STATE"] - at["NAME"] - len("NAME")
-		return at["CPU"] - at["STATE"] - gap
+		return at["CPU ALLOC"] - at["STATE"] - gap
 	}
 	if got, want := cpuAfterState(), len([]rune("STATE ↑")); got != want {
 		t.Fatalf("STATE is %d cells wide with idle nodes, want %d\nscreen:\n%s", got, want, r.screen())
