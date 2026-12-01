@@ -10,6 +10,7 @@ import (
 type cell struct {
 	text  string
 	style lipgloss.Style
+	order sortValue
 }
 
 type columnKind int

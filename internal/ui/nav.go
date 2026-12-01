@@ -5,13 +5,6 @@ import (
 	"slices"
 )
 
-type sortKey string
-
-const (
-	sortByState sortKey = ""
-	sortByName  sortKey = "name"
-)
-
 // target is the row that a describe or JSON frame shows.
 type target struct {
 	of  view
@@ -26,9 +19,10 @@ type frame struct {
 	scope  scope
 	target target
 	// over is the view under help. Help keeps one scroll offset for each.
-	over    view
-	filter  string
-	sortBy  sortKey
+	over   view
+	filter string
+	// sortBy is the column that the pane sorts by, or defaultSort.
+	sortBy  string
 	reverse bool
 }
 
@@ -153,13 +147,6 @@ func (m Model) esc() escStep {
 
 func (m Model) back() Model {
 	return m.esc().do(m)
-}
-
-func (m Model) sortedBy(key sortKey) Model {
-	f := m.current()
-	f.reverse = f.sortBy == key && !f.reverse
-	f.sortBy = key
-	return m.withCurrent(f)
 }
 
 func (m Model) cursorIn(f frame, rows []row) int {

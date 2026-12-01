@@ -3,12 +3,14 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/awalvie/slurmtui/internal/slurm"
 )
 
@@ -43,8 +45,9 @@ type tableSpec struct {
 	// first. The columns of one entry go together, so a used value never
 	// shows without its total.
 	dropOrder [][]string
-	byState   func(a, b row) int
-	byName    func(a, b row) int
+	// byDefault is the default order of the pane. It also breaks ties when
+	// the pane sorts by a column.
+	byDefault func(a, b row) int
 	empty     string
 }
 
@@ -62,10 +65,6 @@ func nodesBySeverity(a, b row) int {
 
 func jobsByGroupAndPriority(a, b row) int {
 	return cmp.Or(cmp.Compare(a.group, b.group), cmp.Compare(b.priority, a.priority), newestIDFirst(a, b))
-}
-
-func jobsByName(a, b row) int {
-	return cmp.Or(naturalByName(a, b), newestIDFirst(a, b))
 }
 
 const (
@@ -103,8 +102,7 @@ var nodeTable = tableSpec{
 		{name: "REASON", kind: flexColumn, size: 1},
 	},
 	dropOrder: [][]string{{"BY"}, {"AGE"}, {"GRES ALLOC", "GRES TOTAL"}, {"MEM ALLOC", "MEM TOTAL"}},
-	byState:   nodesBySeverity,
-	byName:    naturalByName,
+	byDefault: nodesBySeverity,
 	empty:     "no nodes",
 }
 
@@ -125,8 +123,7 @@ var jobTable = tableSpec{
 		{name: "NODELIST(REASON)", kind: flexColumn, size: 3},
 	},
 	dropOrder: [][]string{{"TIME_LEFT"}, {"PARTITION"}, {"NODES"}, {"USER"}, {"TIME"}},
-	byState:   jobsByGroupAndPriority,
-	byName:    jobsByName,
+	byDefault: jobsByGroupAndPriority,
 	empty:     "no jobs",
 }
 
@@ -137,42 +134,81 @@ func specOf(v view) tableSpec {
 	return nodeTable
 }
 
+func textCell(s string, style lipgloss.Style) cell {
+	return cell{text: s, style: style, order: byText(s)}
+}
+
+func numberCell(n int64, style lipgloss.Style) cell {
+	return cell{text: strconv.FormatInt(n, 10), style: style, order: byNumber(n)}
+}
+
 // gresCells gives the GPUs in use and the GPUs configured, or two blanks for
 // a node with no GPU.
-func gresCells(n slurm.Node) (alloc, total string, err error) {
+func gresCells(n slurm.Node) (alloc, total cell, err error) {
 	gpus, has, err := n.GPUs()
 	if err != nil || !has {
-		return "", "", err
+		return textCell("", textStyle), textCell("", textStyle), err
 	}
-	return strconv.FormatInt(gpus.Used, 10), strconv.FormatInt(gpus.Configured, 10), nil
+	return numberCell(gpus.Used, textStyle), numberCell(gpus.Configured, textStyle), nil
+}
+
+func memoryCell(mib int64) cell {
+	return cell{text: gib(mib), style: textStyle, order: byNumber(mib)}
+}
+
+func (m Model) ageCell(n slurm.Node) cell {
+	text := m.reasonAge(n)
+	if text == "" {
+		return textCell("", textStyle)
+	}
+	return cell{text: text, style: textStyle, order: byDuration(m.clock.Now().Sub(n.ReasonChangedAt))}
 }
 
 func (m Model) nodeCells(n slurm.Node) ([]cell, error) {
 	gresAlloc, gresTotal, err := gresCells(n)
-	text := func(s string) cell { return cell{text: s, style: textStyle} }
 	return []cell{
-		text(n.Name),
+		{text: n.Name, style: textStyle, order: byNatural(n.Name)},
 		nodeStateCell(n.State),
-		text(strconv.Itoa(n.AllocCPUs)),
-		text(strconv.Itoa(n.CPUs)),
-		text(gib(n.AllocMemory)),
-		text(gib(n.RealMemory)),
-		text(gresAlloc),
-		text(gresTotal),
-		text(n.ReasonSetBy),
-		text(m.reasonAge(n)),
-		text(n.Reason),
+		numberCell(int64(n.AllocCPUs), textStyle),
+		numberCell(int64(n.CPUs), textStyle),
+		memoryCell(n.AllocMemory),
+		memoryCell(n.RealMemory),
+		gresAlloc,
+		gresTotal,
+		textCell(n.ReasonSetBy, textStyle),
+		m.ageCell(n),
+		textCell(n.Reason, textStyle),
 	}, err
 }
 
 func timeLeftText(j slurm.Job, limit slurm.TimeLimit, now time.Time) string {
+	return timeLeftCell(j, limit, now, textStyle).text
+}
+
+// timeLeftCell sorts UNLIMITED after every finite time left. A blank cell
+// sorts last.
+func timeLeftCell(j slurm.Job, limit slurm.TimeLimit, now time.Time, style lipgloss.Style) cell {
 	if limit.Unlimited && j.State.CanRunOut() {
-		return "UNLIMITED"
+		return cell{text: "UNLIMITED", style: style, order: byDuration(unlimited)}
 	}
 	if d, ok := j.TimeLeft(limit, now); ok {
-		return age(d)
+		return cell{text: age(d), style: style, order: byDuration(d)}
 	}
-	return ""
+	return textCell("", style)
+}
+
+// idOrder sorts by job ID, then by array task or het job component. An
+// array record of the tasks that have not started sorts after the tasks.
+func idOrder(j slurm.Job) sortValue {
+	switch {
+	case j.ArrayTaskString != "":
+		return byNumber(j.ArrayJobID, math.MaxInt64)
+	case j.HasArrayTaskID:
+		return byNumber(j.ArrayJobID, j.ArrayTaskID)
+	case j.HetJobID != 0:
+		return byNumber(j.HetJobID, j.HetJobOffset)
+	}
+	return byNumber(j.JobID, -1)
 }
 
 func (m Model) timeLeftText(j slurm.Job, now time.Time) string {
@@ -189,25 +225,24 @@ func (m Model) jobCells(j slurm.Job) ([]cell, error) {
 	if j.State.Ended() {
 		base = dimStyle
 	}
-	text := func(s string) cell { return cell{text: s, style: base} }
-	elapsed := text("")
+	elapsed := textCell("", base)
 	if d, ok := j.Elapsed(now); ok {
-		elapsed = text(age(d))
+		elapsed = cell{text: age(d), style: base, order: byDuration(d)}
 	}
 	if d, ok := j.Waited(now); ok {
-		elapsed = cell{text: age(d), style: dimStyle}
+		elapsed = cell{text: age(d), style: dimStyle, order: byDuration(d)}
 	}
 	limit, err := m.snapshot.TimeLimitOf(j)
 	return []cell{
-		text(j.ID()),
-		text(j.Partition),
-		text(j.Name),
-		text(j.User),
-		jobStateCell(j.State),
+		{text: j.ID(), style: base, order: idOrder(j)},
+		textCell(j.Partition, base),
+		{text: j.Name, style: base, order: byNatural(j.Name)},
+		textCell(j.User, base),
+		jobStateCell(j.State, jobGroup(j.State)),
 		elapsed,
-		text(timeLeftText(j, limit, now)),
-		text(strconv.FormatInt(j.NodeCount, 10)),
-		text(j.NodeListOrReason()),
+		timeLeftCell(j, limit, now, base),
+		numberCell(j.NodeCount, base),
+		textCell(j.NodeListOrReason(), base),
 	}, err
 }
 
@@ -231,17 +266,6 @@ func (m Model) jobRows(jobs []slurm.Job) ([]row, error) {
 		rows = append(rows, row{key: j.ID(), name: j.Name, group: jobGroup(j.State), priority: j.Priority, cells: cells})
 	}
 	return rows, problem
-}
-
-func sortRows(spec tableSpec, rows []row, by sortKey, reverse bool) {
-	compare := spec.byState
-	if by == sortByName {
-		compare = spec.byName
-	}
-	slices.SortStableFunc(rows, compare)
-	if reverse {
-		slices.Reverse(rows)
-	}
 }
 
 func filterRows(rows []row, filter string) ([]row, error) {
@@ -296,13 +320,6 @@ func (m Model) buildTable(f frame) table {
 		return table{err: filterErr}
 	}
 	return table{rows: kept, err: err}
-}
-
-func (f frame) sortColumn() string {
-	if f.sortBy == sortByName {
-		return "NAME"
-	}
-	return "STATE"
 }
 
 func (f frame) rows(m Model, spec tableSpec) ([]row, error) {
@@ -365,14 +382,10 @@ func windowStart(cursor, total, visible int) int {
 }
 
 func (p pane) columns() []column {
-	arrow := " ↑"
-	if p.reverse {
-		arrow = " ↓"
-	}
 	cols := slices.Clone(p.spec.columns)
 	for i := range cols {
 		if cols[i].name == p.sortCol {
-			cols[i].arrow = arrow
+			cols[i].arrow = sortArrow(p.reverse)
 		}
 	}
 	return cols

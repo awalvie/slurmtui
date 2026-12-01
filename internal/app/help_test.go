@@ -53,7 +53,7 @@ func TestHelpIsACentredPopUp(t *testing.T) {
 		t.Fatalf("key row at column %d, want %d (indented once under the group name)\n%s", x, b.x+5, r.screen())
 	}
 	gap := -1
-	for _, pair := range [][2]string{{"j/k ↑/↓", "Move the cursor"}, {"shift-n", "Sort by name"}, {"tab ←/→", "Next field"}, {":ov", "Overview"}, {"ctrl-d", "Cancel the job"}} {
+	for _, pair := range [][2]string{{"j/k ↑/↓", "Move the cursor"}, {"shift-s", "Sort by a column"}, {"tab ←/→", "Next field"}, {":ov", "Overview"}, {"ctrl-d", "Cancel the job"}} {
 		kx, ky := r.offsetOf(pair[0])
 		ax, ay := r.offsetOf(pair[1])
 		if ay != ky || (gap >= 0 && ax-kx != gap) {

@@ -27,6 +27,7 @@ const (
 	dialogs
 	alertKeys
 	helpKeys
+	sortKeys
 	filterKeys
 	commandKeys
 )
@@ -112,8 +113,7 @@ func init() {
 				}
 				return m.cursorTo(0), nil
 			}},
-		{keys: []string{"N", "shift+n"}, shown: "shift-n", place: bothPanes, help: "Sort by name, again to reverse", do: just(func(m Model) Model { return m.sortedBy(sortByName) })},
-		{keys: []string{"S", "shift+s"}, shown: "shift-s", place: bothPanes, help: "Sort by state, again to reverse", do: just(func(m Model) Model { return m.sortedBy(sortByState) })},
+		{keys: []string{"S", "shift+s"}, shown: "shift-s", place: bothPanes, help: "Sort by a column", do: just(Model.openSortPicker)},
 		{keys: []string{"y"}, shown: "y", place: bothPanes, help: "Raw JSON", do: just(func(m Model) Model { return m.openDetail(jsonView) })},
 		{keys: []string{"/"}, shown: "/", place: bothPanes, help: "Filter (regex, ! inverts)", hint: Model.filterHint, do: just(Model.startFilter)},
 		{keys: []string{"esc"}, shown: "esc", place: bothPanes, help: "Clear the filter, then the scope, then back", hint: Model.escHint, do: just(Model.back)},
@@ -134,6 +134,9 @@ func init() {
 		{keys: []string{"j", "down", "k", "up", "g", "G"}, hintKey: "j/k", place: helpKeys, hint: label("scroll"), do: on(helpPopup.scroll)},
 		{keys: []string{"esc", "q", "?"}, shown: "esc", place: helpKeys, hint: label("back"), do: on(closes[helpPopup])},
 		{keys: []string{"ctrl+r"}, shown: "ctrl-r", place: helpKeys, do: func(m Model, _ string) (Model, tea.Cmd) { return m.refresh() }},
+		{keys: []string{"j", "down", "k", "up", "g", "G"}, hintKey: "j/k", place: sortKeys, hint: label("move"), do: on(sortPicker.move)},
+		{keys: []string{"enter"}, shown: "enter", place: sortKeys, hint: label("sort"), do: on(sortPicker.pick)},
+		{keys: []string{"esc", "q"}, shown: "esc", place: sortKeys, hint: label("close"), do: on(closes[sortPicker])},
 		{keys: []string{"enter"}, shown: "enter", place: filterKeys, hint: label("keep"), do: on(closes[filterPrompt])},
 		{keys: []string{"esc"}, shown: "esc", place: filterKeys, hint: label("undo"), do: on(filterPrompt.undo)},
 		{keys: []string{"enter"}, shown: "enter", place: commandKeys, hint: label("run"), do: on(commandPrompt.run)},

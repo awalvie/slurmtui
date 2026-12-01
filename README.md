@@ -95,7 +95,7 @@ scontrol token lifespan=86400   # prints SLURM_JWT=...
 | `d` | Describe |
 | `y` | Raw JSON |
 | `/` | Filter (regex, `!` inverts) |
-| `shift-n` `shift-s` | Sort by name or state |
+| `shift-s` | Sort by a column |
 | `ctrl-r` | Refresh now |
 | `:nodes` `:jobs` `:ov` | Nodes, jobs or both |
 

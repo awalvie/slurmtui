@@ -137,7 +137,7 @@ The title is the name, then facts separated by ` · ` in `dim` (k9s `[count]`, i
 - The cursor row of a pane without focus has no reverse.
 - Columns are separated by equal gaps of 2 spaces or more (Column widths). The last column ends 1 cell before the right border.
 - No row is wider than its frame.
-- The column header row is in `key`. The sort arrow ` ↑` (default order) or ` ↓` (reversed) follows the name of the sorted column, in the same style.
+- The column header row is in `key`. The sort arrow ` ↑` (default direction) or ` ↓` (reversed) follows the name of the sorted column, in the same style. With the default order of the pane, the arrow is on STATE.
 - An empty pane shows one row in `dim` under the column header row: `no nodes`, `no jobs`, `no jobs on n02`, `no nodes match /x`, `no jobs on n02 match /x`. A row that is too long is cut with `…` and keeps the 1-cell right margin.
 - Age format (AGE, TIME, TIME_LEFT, the times in describe and in dialogs), as k9s with hours from 1 hour: under 2 minutes `90s`; under 10 minutes `3m20s`; under 1 hour `40m`; under 8 hours `2h2m` (`1h` when the minutes are 0); under 2 days `6h`; under 8 days `3d4h`; under 2 years `40d`; under 8 years `2y30d`; then `9y`.
 
@@ -199,8 +199,9 @@ The hints show the keys of the focused pane, in this order. They change with the
 - Describe and raw JSON: `j/k scroll`, `esc back`, `? more`. Help: `j/k scroll`, `esc back`.
 - Dialog: `tab next button`, `enter confirm`, `esc keep`. Drain dialog: `type reason` first.
 - Error pop-up: `enter ok`, `esc close`. When its text scrolls, `j/k scroll` first.
+- Sort picker: `j/k move`, `enter sort`, `esc close`.
 - Read-only: no `D`, `U` or `ctrl-d` hint.
-- `y`, `N`, `S`, `g/G`, `:` commands and `ctrl-r` are only in help.
+- `y`, `S`, `g/G`, `:` commands and `ctrl-r` are only in help.
 
 ### Bottom line
 
@@ -235,7 +236,7 @@ The hints show the keys of the focused pane, in this order. They change with the
 ```
 
 - A dialog is a pop-up: a frame in the centre of the body. Its width is half the screen width minus 2, but at least 64 cells, and never wider than the screen minus 2. Its height fits its content, but never more than the body height minus 2.
-- Pop-up fade: under each pop-up (dialog, error pop-up, help, setup form), all rows above the bottom line are drawn again in `dim`, with their colours removed. Text and pane borders keep their shape. The bottom line keeps its colours.
+- Pop-up fade: under each pop-up (dialog, error pop-up, help, sort picker, setup form), all rows above the bottom line are drawn again in `dim`, with their colours removed. Text and pane borders keep their shape. The bottom line keeps its colours.
 - Pop-up margin: a blank margin of 1 cell goes around the frame on all 4 sides. Thus no faded character touches the border. The frame and its margin stay in the body. They never cover the header or the bottom line.
 - The title is bold, in the border colour. It names the action, the target, the Context and the cluster: ` Drain n02 on prod (lamp) `. When Slurm sends no cluster name, the title has only the Context: ` Drain n02 on prod `. The colour shows the type: Drain and Edit reason in `warn`, Resume in `focus`, Cancel in `bad`.
 - Body rows start 2 cells inside the border. A blank row is above the first body row.
@@ -305,6 +306,29 @@ The setup form uses the dialog rules, plus these rules (sofka `draw_plugin_form`
   - `Node suffixes`: `*` not responding, `~` powered off, `#` powering up, `!` power down pending, `%` powering down, `$` maintenance, `@` reboot requested, `^` reboot issued.
 - These views do not wrap. A line that is too long is cut with `…`. `j` and `k` scroll. Help is never taller than the body minus 2. When help does not fit, it scrolls with `j/k` and `g/G`. When help has more rows below, its last visible row above the blank row is `↓ more` in `accent`. When it has more rows above, its first row is `↑ more` in `accent`.
 
+### Sort picker
+
+```
+ ┌ Sort Nodes by ───────────────┐
+ │                              │
+ │ ▌default ↑                   │
+ │  NAME                        │
+ │  STATE                       │
+ │  CPU ALLOC                   │
+ │  ...                         │
+ │  REASON                      │
+ │                              │
+ └──────────────────────────────┘
+```
+
+- `shift-s` opens the sort picker of the focused pane (sofka). It is a pop-up in the centre of the body, with the dialog fade and margin (Dialogs). Its frame is in `focus`, with the title `Sort Nodes by` or `Sort Jobs by` in `focus` bold.
+- It is as wide as its longest entry or title plus 5 cells, but at least 32 cells and never wider than the screen minus 2. It is as high as its entries plus a blank row above and below them. When the entries do not fit, a window keeps the cursor row visible.
+- Entries: `default` first (the default order of the pane), then each column of the pane in screen order. Columns that a narrow screen drops are in the list too.
+- The active entry has the sort arrow ` ↑` or ` ↓`, as in the column header.
+- Entry rows start 2 cells inside the border. The cursor row has `▌` in `focus` bold in the first cell, and the entry in `cursor` across the inner width minus 1 cell.
+- The cursor starts on the active entry. `j/k`, the arrows and `g/G` move it. `enter` sorts (Sorting) and closes the picker. `esc` or `q` closes it with no change. Other keys do nothing.
+- Refresh continues under the picker.
+
 ## States
 
 - No complete Context (no config file, or flags and env that leave a value out): the setup form opens (see Setup form).
@@ -363,7 +387,7 @@ The Jobs pane of the Overview and the full-screen `:jobs` view use the same colu
 - In a scoped pane, a job hostlist that does not expand is an error in the flash that names the job and the value, for example `job 9: nodes "n[1-": ...`.
 - `esc` in a pane: first it clears the filter of the focused pane. If there is no filter, `esc` in the Jobs pane removes the node scope. If there is nothing to clear, the flash shows a warning.
 - `:nodes` (`:no`) and `:jobs` (`:j`) show one full-screen pane. `:overview` (`:ov`) goes back to the Overview. `:q` and `ctrl-c` quit.
-- `q` (k9s): in the Overview, `:nodes` and `:jobs` it quits. In describe and raw JSON it goes back. In help it closes help. While the filter, the `:` prompt, a dialog field or the setup form has the focus, `q` is a letter that you type.
+- `q` (k9s): in the Overview, `:nodes` and `:jobs` it quits. In describe and raw JSON it goes back. In help it closes help, and in the sort picker it closes the picker. While the filter, the `:` prompt, a dialog field or the setup form has the focus, `q` is a letter that you type.
 - In the full-screen `:nodes` view, `enter` on a node opens the full-screen jobs view scoped to that node. In the Jobs pane and in the full-screen `:jobs` view, `o` on a job opens the full-screen nodes view filtered to its hostlist (sofka, spec story 41), with the title `Nodes 2 · of 1234`. `esc` with nothing to clear goes back one step. At the first full-screen view, it goes back to the Overview.
 - `d` describe, `y` raw JSON of the response object (Slurm's stand-in for YAML).
 - `/` filters the focused pane by regex. `! x` inverts (k9s). The regex matches the row's cells joined by spaces, without regard to case (k9s). The rows change as you type. `enter` keeps the filter. `esc` while typing puts back the filter from before. A bad regex shows no rows and the error in the flash.
@@ -375,8 +399,19 @@ The Jobs pane of the Overview and the full-screen `:jobs` view use the same colu
 
 ## Sorting
 
-- `shift-n` name, `shift-s` state (k9s). They sort the focused pane. Pressing the same key again reverses.
-- Name is NAME in both panes: the node name in natural order, the job name for jobs, then the newest ID first. State is the default order of the pane: severity for nodes, the job groups of Jobs view for jobs.
+- `shift-s` opens the sort picker of the focused pane (Sort picker). Each pane keeps its own sort.
+- `enter` on an entry that is not active sorts by it, in the default direction (` ↑`). `enter` on the active entry reverses it (` ↓`), and again goes back to ` ↑`.
+- `default` is the default order of the pane (Nodes view, Jobs view). Reversed, the full order turns.
+- A column sorts by the value from Slurm, not by the text on the screen:
+  - CPU ALLOC, CPU TOTAL, GRES ALLOC, GRES TOTAL, NODES: as numbers, so `10` comes after `8`.
+  - MEM ALLOC, MEM TOTAL: by MiB, as numbers.
+  - TIME, TIME_LEFT, AGE: by duration. `UNLIMITED` comes after each finite time left.
+  - ID: by job ID, then by array task or het job component, as numbers (`5_2` before `5_10`). An array record of tasks that did not start (`5_[3-9]`) comes after the tasks of its array.
+  - NAME: natural order (`n2` before `n10`).
+  - STATE: by the severity of Nodes view, or the job groups of Jobs view.
+  - Other columns: as text, without regard to case.
+- A blank cell is last in both directions.
+- Reverse turns only the column order. Rows with equal values keep the default order of the pane.
 
 ## Actions
 

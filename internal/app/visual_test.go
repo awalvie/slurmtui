@@ -425,9 +425,9 @@ func TestSortArrowFollowsTheSortedColumn(t *testing.T) {
 	r := startProvided(t, fakeslurm.Start(t, fakeslurm.Cluster{Name: "lamp", Nodes: []fakeslurm.Node{idle("n1")}}))
 	r.waitFor("┌ Nodes 1 ")
 	r.waitFor("STATE ↑")
-	r.send("S")
+	sortBy(r, "Sort Nodes by", "default")
 	r.waitFor("STATE ↓")
-	r.send("N")
+	sortBy(r, "Sort Nodes by", "NAME")
 	r.waitFor("NAME ↑")
 }
 

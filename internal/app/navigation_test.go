@@ -142,52 +142,6 @@ func TestEscClearsFilterThenGoesBackOneCrumb(t *testing.T) {
 	r.waitSelected("n1")
 }
 
-func TestShiftNSortsByNameWithNewestIDFirstAndAgainReverses(t *testing.T) {
-	t.Parallel()
-	named := func(id int32, name string) fakeslurm.Job {
-		j := runningJob(id)
-		j.Name = name
-		return j
-	}
-	r, _ := startOnJobs(t, []fakeslurm.Job{named(1, "beta"), named(2, "alpha"), named(3, "gamma"), named(4, "alpha")})
-	waitNames(r, "4 3 2 1")
-
-	r.send("N")
-	waitNames(r, "4 2 1 3")
-	r.waitFor("NAME ↑")
-	r.send("N")
-	waitNames(r, "3 1 2 4")
-	r.waitFor("NAME ↓")
-}
-
-func TestShiftSReversesTheDefaultOrder(t *testing.T) {
-	t.Parallel()
-	drained := nodeIn("n1", "IDLE", "DRAIN")
-	down := nodeIn("n2", "DOWN")
-	r := startOnNodes(t, drained, down, idle("n3"))
-	waitNames(r, "n2 n1 n3")
-	r.waitFor("STATE ↑")
-
-	r.send("S")
-	waitNames(r, "n3 n1 n2")
-	r.waitFor("STATE ↓")
-	r.send("S")
-	waitNames(r, "n2 n1 n3")
-	r.waitFor("STATE ↑")
-}
-
-func TestShiftSAfterShiftNGoesBackToTheDefaultOrder(t *testing.T) {
-	t.Parallel()
-	r := startOnNodes(t, nodeIn("a1", "IDLE"), nodeIn("b1", "DOWN"))
-	waitNames(r, "b1 a1")
-
-	r.send("N")
-	waitNames(r, "a1 b1")
-	r.send("S")
-	waitNames(r, "b1 a1")
-	r.waitFor("STATE ↑")
-}
-
 func TestEnterOnNodeShowsJobsWhoseHostlistHasTheNode(t *testing.T) {
 	t.Parallel()
 	onN2 := runningJob(1)
@@ -292,7 +246,7 @@ func TestHelpListsTheKeysInGroups(t *testing.T) {
 		r.waitFor(group)
 	}
 	r.waitMatch(`│    ctrl-d   Cancel the job`)
-	r.waitMatch(`│    shift-n  Sort by name`)
+	r.waitMatch(`│    shift-s  Sort by a column`)
 
 	r.send(escKey)
 	r.waitGone("┌ Help ")

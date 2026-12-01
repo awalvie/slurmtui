@@ -32,12 +32,14 @@ var jobClasses = map[slurm.JobClass]stateClass{
 	slurm.JobStopped:    {glyph: "✕", style: badStyle},
 }
 
+// nodeStateCell sorts by severity.
 func nodeStateCell(s slurm.NodeState) cell {
 	c := nodeClasses[s.Class()]
-	return cell{text: c.cell(s.Label()), style: c.style}
+	return cell{text: c.cell(s.Label()), style: c.style, order: byNumber(int64(s.Class()))}
 }
 
-func jobStateCell(s slurm.JobState) cell {
+// jobStateCell sorts by job group: pending, then running, then ended.
+func jobStateCell(s slurm.JobState, group int) cell {
 	c := jobClasses[s.Class()]
-	return cell{text: c.cell(s.Label()), style: c.style}
+	return cell{text: c.cell(s.Label()), style: c.style, order: byNumber(int64(group))}
 }
