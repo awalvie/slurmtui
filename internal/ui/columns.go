@@ -28,10 +28,10 @@ type column struct {
 	right bool
 }
 
-// Columns are 2 cells apart when a column must be cut or dropped. When every
+// Columns are 3 cells apart when a column must be cut or dropped. When every
 // column fits at its full width, the spare width makes all gaps wider by the
 // same amount, so the table fills the frame (k9s).
-const narrowGap = 2
+const narrowGap = 3
 
 func (c column) header() string {
 	return c.name + c.arrow

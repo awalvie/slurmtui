@@ -766,10 +766,10 @@ func TestColumnsSpreadEvenlyWhenEveryColumnFits(t *testing.T) {
 		// NAME and BY are left-aligned and as wide as their headers here.
 		return []int{at["STATE"] - at["NAME"] - len("NAME"), at["AGE"] - at["BY"] - len("BY")}
 	}
-	if got := gaps("x"); got[0] <= 2 || got[0] != got[1] {
-		t.Errorf("gaps with room to spare = %v, want equal and wider than 2", got)
+	if got := gaps("x"); got[0] <= 3 || got[0] != got[1] {
+		t.Errorf("gaps with room to spare = %v, want equal and wider than 3", got)
 	}
-	if got := gaps(strings.Repeat("long reason ", 20)); got[0] != 2 || got[1] != 2 {
-		t.Errorf("gaps when REASON must be cut = %v, want 2", got)
+	if got := gaps(strings.Repeat("long reason ", 20)); got[0] != 3 || got[1] != 3 {
+		t.Errorf("gaps when REASON must be cut = %v, want 3", got)
 	}
 }

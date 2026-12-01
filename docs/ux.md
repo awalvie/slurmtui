@@ -135,7 +135,7 @@ The title is the name, then facts separated by ` · ` in `dim` (k9s `[count]`, i
 - Lead cell: `▌` in `focus` bold on the cursor row of the focused pane. `▌` in `dim` on the cursor row of a pane without focus. `▸` in `dim` on the node that scopes the Jobs pane. A space on other rows.
 - The cursor row of the focused pane is in reverse and bold, across the full inner width. All its cells, the STATE cell too, take the reversed default colours. The state colour does not show on this row. The glyph and the word still show the state.
 - The cursor row of a pane without focus has no reverse.
-- Columns are separated by equal gaps of 2 spaces or more (Column widths). The last column ends 1 cell before the right border.
+- Columns are separated by equal gaps of 3 spaces or more (Column widths). The last column ends 1 cell before the right border.
 - No row is wider than its frame.
 - The column header row is in `key`. The sort arrow ` ↑` (default direction) or ` ↓` (reversed) follows the name of the sorted column, in the same style. With the default order of the pane, the arrow is on STATE.
 - An empty pane shows one row in `dim` under the column header row: `no nodes`, `no jobs`, `no jobs on n02`, `no nodes match /x`, `no jobs on n02 match /x`. A row that is too long is cut with `…` and keeps the 1-cell right margin.
@@ -145,7 +145,7 @@ The title is the name, then facts separated by ` · ` in `dim` (k9s `[count]`, i
 
 The table divides its inner width between the columns (sofka `distribute_column_widths`). The budget is the frame width minus 2 (border), minus 1 (lead cell), minus 1 (right margin), minus the gaps between columns.
 
-The gap is 2 spaces when a column must be cut or dropped. When every column fits at its full width with 2-space gaps, the spare width makes all gaps wider by the same amount, so the table fills the frame (k9s). What is left after that goes to the Flex columns. Each pane computes its own gap.
+The gap is 3 spaces when a column must be cut or dropped. When every column fits at its full width with 3-space gaps, the spare width makes all gaps wider by the same amount, so the table fills the frame (k9s). What is left after that goes to the Flex columns. Each pane computes its own gap.
 
 Each column has a kind:
 
