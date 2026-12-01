@@ -101,7 +101,7 @@ func init() {
 			}},
 		{keys: []string{"enter"}, shown: "enter", place: nodesPane, help: "Show the jobs on the node", hint: label("jobs"), do: just(Model.enterOnNode)},
 		{keys: []string{"enter"}, shown: "enter", place: jobsPane, help: "Describe the job", do: just(Model.describe)},
-		{keys: []string{"d"}, shown: "d", place: bothPanes, help: "Describe", hint: label("describe"), do: just(Model.describe)},
+		{keys: []string{"d"}, shown: "d", place: bothPanes, help: "Describe the node or job", hint: label("describe"), do: just(Model.describe)},
 		{keys: []string{"D"}, shown: "D", place: nodesPane, help: "Drain, or edit the reason of a drained node", otherPane: "works on a node", writes: true, hint: Model.drainHint, do: just(Model.openDrain)},
 		{keys: []string{"U"}, shown: "U", place: nodesPane, help: "Resume the node", otherPane: "works on a node", writes: true, hint: Model.resumeHint, do: just(Model.openResume)},
 		{keys: []string{"ctrl+d"}, shown: "ctrl-d", place: jobsPane, help: "Cancel the job", otherPane: "cancels a job", writes: true, hint: label("cancel"), do: just(Model.openCancel)},
@@ -114,7 +114,7 @@ func init() {
 				return m.cursorTo(0), nil
 			}},
 		{keys: []string{"S", "shift+s"}, shown: "shift-s", place: bothPanes, help: "Sort by a column", do: just(Model.openSortPicker)},
-		{keys: []string{"y"}, shown: "y", place: bothPanes, help: "Raw JSON", do: just(func(m Model) Model { return m.openDetail(jsonView) })},
+		{keys: []string{"y"}, shown: "y", place: bothPanes, help: "Raw JSON of the node or job", do: just(func(m Model) Model { return m.openDetail(jsonView) })},
 		{keys: []string{"/"}, shown: "/", place: bothPanes, help: "Filter (regex, ! inverts)", hint: Model.filterHint, do: just(Model.startFilter)},
 		{keys: []string{"esc"}, shown: "esc", place: bothPanes, help: "Clear the filter, then the scope, then back", hint: Model.escHint, do: just(Model.back)},
 		{keys: []string{"tab", "shift+tab"}, shown: "tab", place: bothPanes, help: "Other pane", hint: Model.tabHint, do: Model.tab},
