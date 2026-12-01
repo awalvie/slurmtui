@@ -67,3 +67,6 @@ openapi-spec:
 
 screenshots:
     ./dev/screenshots/make
+
+readme-preview *out:
+    ./scripts/readme-preview {{out}}

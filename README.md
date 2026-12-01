@@ -84,7 +84,7 @@ scontrol token lifespan=86400   # prints SLURM_JWT=...
 | `g` `G` | First and last row |
 | `tab` | Other pane |
 | `esc` | Clear the filter, then the scope, then back |
-| `q` | Quit |
+| `q` `:q` | Quit |
 
 **Look**
 

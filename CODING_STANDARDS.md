@@ -20,3 +20,11 @@ The review step reads this file. `scripts/check` enforces the mechanical rules (
 ## Secrets
 
 - A Token or the Cluster key never goes into output, logs, error text or test fixtures. Errors name the URL, never headers.
+
+## README
+
+Readers are developers who know Slurm. `scripts/check` bans badges, emojis and bold lead-ins.
+
+- Plain words. No taglines, no Features list, no claims about speed or ease.
+- Screenshots of the real UI near the top. Quick start puts the shortest path first.
+- Implementation detail (token signing, redaction, file checks) goes in `docs/`, not the README.

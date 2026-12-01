@@ -12,6 +12,7 @@ CLAUDE.local.md
 *.key
 config.yaml
 result-slurm-image
+result-readme.pdf
 .claude/worktrees/
 
 # Agent working files (local only)
