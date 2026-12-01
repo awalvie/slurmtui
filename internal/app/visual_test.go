@@ -308,10 +308,13 @@ func TestStateIsAsWideAsTheWidestStateInThePane(t *testing.T) {
 		for _, c := range columns {
 			at[c.name] = c.start
 		}
-		return at["CPU"] - at["STATE"]
+		// NAME holds n1 and n2, so it is as wide as its header. What is
+		// left between NAME and STATE is the gap.
+		gap := at["STATE"] - at["NAME"] - len("NAME")
+		return at["CPU"] - at["STATE"] - gap
 	}
-	if got, want := cpuAfterState(), len([]rune("STATE ↑"))+2; got != want {
-		t.Fatalf("CPU starts %d cells after STATE with idle nodes, want %d\nscreen:\n%s", got, want, r.screen())
+	if got, want := cpuAfterState(), len([]rune("STATE ↑")); got != want {
+		t.Fatalf("STATE is %d cells wide with idle nodes, want %d\nscreen:\n%s", got, want, r.screen())
 	}
 
 	drained := nodeIn("n1", "IDLE", "DRAIN")
@@ -319,8 +322,8 @@ func TestStateIsAsWideAsTheWidestStateInThePane(t *testing.T) {
 	cluster.SetNodes([]fakeslurm.Node{drained, idle("n2")})
 	r.advance(5 * time.Second)
 	r.waitFor("◆ drained")
-	if got, want := cpuAfterState(), len([]rune("◆ drained"))+2; got != want {
-		t.Fatalf("CPU starts %d cells after STATE with a drained node, want %d\nscreen:\n%s", got, want, r.screen())
+	if got, want := cpuAfterState(), len([]rune("◆ drained")); got != want {
+		t.Fatalf("STATE is %d cells wide with a drained node, want %d\nscreen:\n%s", got, want, r.screen())
 	}
 }
 
@@ -342,7 +345,11 @@ func TestIDIsAsWideAsTheWidestIDInThePane(t *testing.T) {
 	idWidth := func() int {
 		lines := r.lines()
 		header := []rune(lines[r.frameTop("Jobs")+1])
-		return strings.Index(string(header[gridLeft:]), "PARTITION") - 2
+		text := string(header[gridLeft:])
+		partition := strings.Index(text, "PARTITION")
+		// PARTITION holds only "debug", so it is as wide as its header.
+		gap := strings.Index(text, "NAME") - partition - len("PARTITION")
+		return partition - gap
 	}
 	if got := idWidth(); got != 14 {
 		t.Fatalf("ID width with the array job off the screen = %d, want 14\nscreen:\n%s", got, r.screen())
@@ -737,5 +744,29 @@ func TestOutputUsesOnlyANSIColours(t *testing.T) {
 				t.Fatalf("output has a 256-colour or truecolor sequence %q", m[0])
 			}
 		}
+	}
+}
+
+func TestColumnsSpreadEvenlyWhenEveryColumnFits(t *testing.T) {
+	t.Parallel()
+	gaps := func(reason string) []int {
+		n1 := nodeIn("n1", "IDLE", "DRAIN")
+		n1.Reason = reason
+		cluster := fakeslurm.Start(t, fakeslurm.Cluster{Name: "lamp", Nodes: []fakeslurm.Node{n1, idle("n2")}})
+		r := startProvided(t, cluster)
+		r.waitFor("┌ Nodes 2 ")
+		columns, _ := r.tableLayoutAt(r.mustFrameTop("Nodes"))
+		at := map[string]int{}
+		for _, c := range columns {
+			at[c.name] = c.start
+		}
+		// NAME and BY are left-aligned and as wide as their headers here.
+		return []int{at["STATE"] - at["NAME"] - len("NAME"), at["AGE"] - at["BY"] - len("BY")}
+	}
+	if got := gaps("x"); got[0] <= 2 || got[0] != got[1] {
+		t.Errorf("gaps with room to spare = %v, want equal and wider than 2", got)
+	}
+	if got := gaps(strings.Repeat("long reason ", 20)); got[0] != 2 || got[1] != 2 {
+		t.Errorf("gaps when REASON must be cut = %v, want 2", got)
 	}
 }

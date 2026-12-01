@@ -3,6 +3,7 @@ package ui
 import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"strings"
 )
 
 type cell struct {
@@ -25,7 +26,10 @@ type column struct {
 	right bool
 }
 
-const columnGap = "  "
+// Columns are 2 cells apart when a column must be cut or dropped. When every
+// column fits at its full width, the spare width makes all gaps wider by the
+// same amount, so the table fills the frame (k9s).
+const narrowGap = 2
 
 func (c column) header() string {
 	return c.name + c.arrow
@@ -118,9 +122,9 @@ func shareFlex(cols []column, natural, widths, flex []int, budget int) []int {
 	return widths
 }
 
-func tableBudget(inner, columns int) int {
+func tableBudget(inner, columns, gap int) int {
 	const lead, margin = 1, 1
-	return inner - lead - margin - len(columnGap)*(columns-1)
+	return inner - lead - margin - gap*(columns-1)
 }
 
 func sum(values []int) int {
@@ -151,20 +155,30 @@ type layout struct {
 	columns []column
 	widths  []int
 	keep    []int
+	gap     int
+}
+
+func (l layout) join(parts []string) string {
+	return strings.Join(parts, strings.Repeat(" ", l.gap))
 }
 
 func layoutColumns(cols []column, dropOrder []string, rows [][]cell, inner int) layout {
+	gap := narrowGap
+	if len(cols) > 1 {
+		spare := tableBudget(inner, len(cols), narrowGap) - sum(naturalWidths(cols, rows))
+		gap += max(spare/(len(cols)-1), 0)
+	}
 	keep := make([]int, len(cols))
 	for i := range keep {
 		keep[i] = i
 	}
 	measure := func() layout {
 		c, r := project(cols, rows, keep)
-		return layout{columns: c, widths: columnWidths(c, naturalWidths(c, r), tableBudget(inner, len(c))), keep: keep}
+		return layout{columns: c, widths: columnWidths(c, naturalWidths(c, r), tableBudget(inner, len(c), gap)), keep: keep, gap: gap}
 	}
 	l := measure()
 	for _, name := range dropOrder {
-		if sum(l.widths) <= tableBudget(inner, len(l.columns)) {
+		if sum(l.widths) <= tableBudget(inner, len(l.columns), gap) {
 			break
 		}
 		for k, i := range keep {

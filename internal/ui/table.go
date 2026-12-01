@@ -381,7 +381,7 @@ func (p pane) render(width, height int) []string {
 	for i, c := range l.columns {
 		headers[i] = alignCell(c.header(), l.widths[i], c.right)
 	}
-	lines := []string{" " + keyStyle.Render(strings.Join(headers, columnGap))}
+	lines := []string{" " + keyStyle.Render(l.join(headers))}
 	if len(p.rows) == 0 {
 		lines = append(lines, " "+dimStyle.Render(fitLeft(p.empty, inner-2)))
 	}
@@ -419,9 +419,9 @@ func (p pane) rowLine(r row, l layout, atCursor bool, inner int) string {
 		parts[k] = r.cells[i].style.Render(text)
 	}
 	if lit {
-		return lead + cursorStyle.Render(fitLeft(strings.Join(parts, columnGap), inner-1))
+		return lead + cursorStyle.Render(fitLeft(l.join(parts), inner-1))
 	}
-	return lead + strings.Join(parts, columnGap)
+	return lead + l.join(parts)
 }
 
 func nodeProblemFacts(nodes []slurm.Node) []string {
