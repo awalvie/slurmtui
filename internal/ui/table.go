@@ -289,26 +289,28 @@ func filterRows(rows []row, filter string) ([]row, error) {
 	return kept, nil
 }
 
-func (m Model) table(f frame) table {
-	if t, ok := m.built[f]; ok {
-		return t
-	}
-	return m.buildTable(f)
+// tableCache keeps the tables built from one snapshot in one second. A table
+// depends on its frame (filter, sort, Scope), the snapshot and the clock
+// (TIME and AGE), not on the cursor. So a key press reuses the tables, and
+// a pane with thousands of rows does not build them again for each key.
+type tableCache struct {
+	gen     int
+	second  time.Time
+	byFrame map[frame]table
 }
 
-func (m Model) withBuiltTables() Model {
-	frames := []frame{m.top()}
-	if m.top().kind == overviewView {
-		frames = []frame{m.nodePane, m.jobPane}
+func (m Model) table(f frame) table {
+	second := m.clock.Now().Truncate(time.Second)
+	c := m.tables
+	if c.byFrame == nil || c.gen != m.snapshotGen || !c.second.Equal(second) {
+		*c = tableCache{gen: m.snapshotGen, second: second, byFrame: map[frame]table{}}
 	}
-	built := make(map[frame]table, len(frames))
-	for _, f := range frames {
-		if f.kind == nodesView || f.kind == jobsView {
-			built[f] = m.buildTable(f)
-		}
+	if t, ok := c.byFrame[f]; ok {
+		return t
 	}
-	m.built = built
-	return m
+	t := m.buildTable(f)
+	c.byFrame[f] = t
+	return t
 }
 
 func (m Model) buildTable(f frame) table {

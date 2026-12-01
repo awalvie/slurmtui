@@ -53,7 +53,10 @@ type Model struct {
 	fetching bool
 	lastOK   time.Time
 	cursors  map[frameID]cursorAt
-	built    map[frame]table
+	// snapshotGen counts the snapshots, so the table cache knows when the
+	// data changed.
+	snapshotGen int
+	tables      *tableCache
 
 	// layers are the pop-ups and prompts on top of the panes, the top last.
 	layers        []layer
@@ -62,7 +65,7 @@ type Model struct {
 }
 
 func New(source Source, session Session, clk clock.Clock, interval time.Duration) Model {
-	return Model{source: source, session: session, clock: clk, interval: interval, fetching: true, stack: []frame{{kind: overviewView}}, nodePane: frame{kind: nodesView}, jobPane: frame{kind: jobsView}, focus: nodesView}
+	return Model{source: source, session: session, clock: clk, interval: interval, tables: &tableCache{}, fetching: true, stack: []frame{{kind: overviewView}}, nodePane: frame{kind: nodesView}, jobPane: frame{kind: jobsView}, focus: nodesView}
 }
 
 type refreshTickMsg struct{}
@@ -134,6 +137,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.err = nil
 		m.lastOK = m.clock.Now()
 		m.snapshot = msg.snapshot
+		m.snapshotGen++
 		m = m.anchorCursors()
 	case tea.PasteMsg:
 		if _, open := m.topLayer(); open {
@@ -200,12 +204,11 @@ func (m Model) View() tea.View {
 	if width < minWidth || height < minHeight {
 		return altView(outlineEdge + badStyle.Render(tooSmallText))
 	}
-	base := m.withBuiltTables()
-	lines := base.header(width)
+	lines := m.header(width)
 	for range m.blankUnderHeader() {
 		lines = append(lines, "")
 	}
-	body, problem := base.body(width-2, m.bodyHeight())
+	body, problem := m.body(width-2, m.bodyHeight())
 	for _, l := range body {
 		lines = append(lines, frameMargin+l)
 	}

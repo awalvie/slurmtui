@@ -137,22 +137,6 @@ func sum(values []int) int {
 	return total
 }
 
-func project(cols []column, rows [][]cell, keep []int) ([]column, [][]cell) {
-	outCols := make([]column, 0, len(keep))
-	for _, i := range keep {
-		outCols = append(outCols, cols[i])
-	}
-	outRows := make([][]cell, 0, len(rows))
-	for _, r := range rows {
-		kept := make([]cell, 0, len(keep))
-		for _, i := range keep {
-			kept = append(kept, r[i])
-		}
-		outRows = append(outRows, kept)
-	}
-	return outCols, outRows
-}
-
 type layout struct {
 	columns []column
 	widths  []int
@@ -165,9 +149,12 @@ func (l layout) join(parts []string) string {
 }
 
 func layoutColumns(cols []column, dropOrder [][]string, rows [][]cell, inner int) layout {
+	// A column's natural width does not depend on the other columns, so
+	// measure all rows once and pick from it for each set of kept columns.
+	natural := naturalWidths(cols, rows)
 	gap := narrowGap
 	if len(cols) > 1 {
-		spare := tableBudget(inner, len(cols), narrowGap) - sum(naturalWidths(cols, rows))
+		spare := tableBudget(inner, len(cols), narrowGap) - sum(natural)
 		gap += max(spare/(len(cols)-1), 0)
 	}
 	keep := make([]int, len(cols))
@@ -175,8 +162,12 @@ func layoutColumns(cols []column, dropOrder [][]string, rows [][]cell, inner int
 		keep[i] = i
 	}
 	measure := func() layout {
-		c, r := project(cols, rows, keep)
-		return layout{columns: c, widths: columnWidths(c, naturalWidths(c, r), tableBudget(inner, len(c), gap)), keep: keep, gap: gap}
+		c := make([]column, len(keep))
+		n := make([]int, len(keep))
+		for k, i := range keep {
+			c[k], n[k] = cols[i], natural[i]
+		}
+		return layout{columns: c, widths: columnWidths(c, n, tableBudget(inner, len(c), gap)), keep: keep, gap: gap}
 	}
 	l := measure()
 	for _, names := range dropOrder {
