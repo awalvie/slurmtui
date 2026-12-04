@@ -176,21 +176,6 @@ func (m Model) setCursor(f frame, at cursorAt) Model {
 	return m
 }
 
-func (m Model) moveCursor(delta int) Model {
-	f := m.current()
-	rows := m.table(f).rows
-	return m.withCursor(f, rows, m.cursorIn(f, rows)+delta)
-}
-
-func (m Model) cursorTo(i int) Model {
-	f := m.current()
-	rows := m.table(f).rows
-	if i < 0 {
-		i = len(rows) - 1
-	}
-	return m.withCursor(f, rows, i)
-}
-
 func (m Model) selectedRow() (row, bool) {
 	f := m.current()
 	rows := m.table(f).rows

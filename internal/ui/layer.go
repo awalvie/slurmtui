@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/awalvie/slurmtui/internal/keymap"
 )
 
 // layer is a pop-up or a prompt on top of the panes: an error pop-up, a
@@ -21,6 +22,10 @@ type layer interface {
 	// key handles a key that has no row in the table, for example a typed
 	// character. It gives the next state of the layer, or nil to close it.
 	key(m Model, msg tea.KeyPressMsg) (Model, layer, tea.Cmd)
+	// takesText is true while a text field of the layer has the focus. Then
+	// a printable key or an edit key goes to key before the table is checked,
+	// so the field can take every character (docs/ux.md, Bottom line).
+	takesText() bool
 	// paste adds pasted text to the text field of the layer, if it has one.
 	paste(m Model, text string) (Model, layer)
 	// view draws the layer. A pop-up gives its frame, which is never wider
@@ -84,10 +89,11 @@ func closes[L layer](_ L, m Model, _ string) (Model, layer, tea.Cmd) {
 	return m, nil, nil
 }
 
-func (m Model) layerKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+func (m Model) layerKey(msg tea.KeyPressMsg, key string) (Model, tea.Cmd) {
 	l, _ := m.topLayer()
-	if b, ok := rowIn(l.place(), msg.String()); ok {
-		return b.do(m, msg.String())
+	typed := l.takesText() && (msg.Text != "" || keymap.Key(key).EditsText())
+	if b, ok := m.rowIn(l.place(), key); ok && !typed {
+		return b.do(m, key)
 	}
 	return m.throughTop(func(l layer, m Model) (Model, layer, tea.Cmd) { return l.key(m, msg) })
 }

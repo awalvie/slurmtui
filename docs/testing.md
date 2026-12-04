@@ -1,6 +1,6 @@
 # Testing
 
-Tests drive slurmtui through `app.Main`, as a user does, and check the screen and the requests that the fake slurmrestd receives (ADR 0003). Three other seams: hostlist expansion, the redaction of a Token and the Cluster key (`internal/auth/redact_test.go`), because slurmtui never prints them, and the README checks in `internal/ui` and `internal/config` (Look at the screen).
+Tests drive slurmtui through `app.Main`, as a user does, and check the screen and the requests that the fake slurmrestd receives (ADR 0003). Four other seams: hostlist expansion, the redaction of a Token and the Cluster key (`internal/auth/redact_test.go`), because slurmtui never prints them, the keymap checks and the generated key text in `internal/keymap`, and the README checks in `internal/ui` and `internal/config` (Look at the screen).
 
 ## The harness
 
