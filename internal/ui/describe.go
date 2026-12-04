@@ -68,26 +68,15 @@ func (p page) marked(top int) []string {
 	return shown
 }
 
-// scrolled applies a scroll key to the first row that shows.
-func (p page) scrolled(top int, key string) int {
-	top = p.clamp(top)
-	switch key {
-	case "j", "down":
-		top++
-	case "k", "up":
-		top--
-	case "g":
-		top = 0
-	case "G":
-		top = len(p.lines)
-	}
-	return p.clamp(top)
+// scrolled applies a move to the first row that shows.
+func (p page) scrolled(top int, s step) int {
+	return p.clamp(s.from(p.clamp(top), len(p.lines)))
 }
 
-func (m Model) scroll(key string) (Model, tea.Cmd) {
+func (m Model) scroll(s step) (Model, tea.Cmd) {
 	f := m.top()
 	p := m.pageOf(f)
-	return m.setCursor(f, cursorAt{index: p.scrolled(m.scrolled(f, p), key)}), nil
+	return m.setCursor(f, cursorAt{index: p.scrolled(m.scrolled(f, p), s)}), nil
 }
 
 const boxBorders = 2

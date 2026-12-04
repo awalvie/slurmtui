@@ -133,9 +133,9 @@ func (m *Setup) editText(change func(textInput) textInput) {
 }
 
 func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
-	if key == "ctrl+c" {
-		return m, tea.Quit
+	key := keyName(msg.String())
+	if b, ok := fixedRow(always, key); ok {
+		return b.form(m)
 	}
 	if m.testing {
 		return m, nil
@@ -144,7 +144,7 @@ func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab", "down":
 		m.focus = (m.focus + 1) % setupFieldCount
 		return m, nil
-	case "shift+tab", "up":
+	case "shift-tab", "up":
 		m.focus = (m.focus + setupFieldCount - 1) % setupFieldCount
 		return m, nil
 	case "enter":
@@ -164,15 +164,26 @@ func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.focus == kindField {
-		switch key {
-		case "left", "h":
-			m.draft.Kind = (m.draft.Kind + tokenKinds - 1) % tokenKinds
-		case "right", "l", "space":
-			m.draft.Kind = (m.draft.Kind + 1) % tokenKinds
+		if b, ok := fixedRow(tokenSource, key); ok {
+			return b.form(m)
 		}
 		return m, nil
 	}
 	m.editText(func(t textInput) textInput { return t.edit(msg) })
+	return m, nil
+}
+
+func (m Setup) quit() (Setup, tea.Cmd) {
+	return m, tea.Quit
+}
+
+func (m Setup) previousKind() (Setup, tea.Cmd) {
+	m.draft.Kind = (m.draft.Kind + tokenKinds - 1) % tokenKinds
+	return m, nil
+}
+
+func (m Setup) nextKind() (Setup, tea.Cmd) {
+	m.draft.Kind = (m.draft.Kind + 1) % tokenKinds
 	return m, nil
 }
 
@@ -184,7 +195,7 @@ const (
 	setupInset     = dialogBodyInset
 )
 
-var setupHints = []hint{{"tab", "next"}, {"shift-tab", "previous"}, {"←/→", "change"}, {"enter", "select"}}
+var setupHints = []hint{{key: "tab", label: "next"}, {key: "shift-tab", label: "previous"}, {key: "←/→", label: "change"}, {key: "enter", label: "select", keep: true}}
 
 func (m Setup) tokenValue() (string, string) {
 	switch m.draft.Kind {

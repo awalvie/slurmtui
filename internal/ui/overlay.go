@@ -54,7 +54,6 @@ func overlaidAt(lines []string, box []string, width, bodyTop, bodyHeight, row in
 }
 
 func hintLine(hints []hint, width int) string {
-	keep := func(h hint) bool { return h.key == "enter" || h.key == "esc" }
 	for {
 		parts := make([]string, len(hints))
 		for i, h := range hints {
@@ -63,7 +62,7 @@ func hintLine(hints []hint, width int) string {
 		line := outlineEdge + strings.Join(parts, dimStyle.Render(factSeparator))
 		drop := -1
 		for i, h := range hints {
-			if !keep(h) {
+			if !h.keep {
 				drop = i
 			}
 		}

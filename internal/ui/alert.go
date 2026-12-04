@@ -34,6 +34,8 @@ func (a alert) key(m Model, _ tea.KeyPressMsg) (Model, layer, tea.Cmd) { return 
 
 func (a alert) paste(m Model, _ string) (Model, layer) { return m, a }
 
+func (a alert) takesText() bool { return false }
+
 // pausesRefresh is false: refresh continues under an error pop-up, so the
 // freshness shows when the cluster answers again.
 func (a alert) pausesRefresh() bool { return false }
@@ -75,9 +77,9 @@ func (a alert) view(_ Model, width, height int) ([]string, string) {
 	}.render(), ""
 }
 
-func (a alert) scroll(m Model, key string) (Model, layer, tea.Cmd) {
+func (a alert) scroll(m Model, s step) (Model, layer, tea.Cmd) {
 	width, height := m.popupSize()
-	a.top = a.page(width, height).scrolled(a.top, key)
+	a.top = a.page(width, height).scrolled(a.top, s)
 	return m, a, nil
 }
 

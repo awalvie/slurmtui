@@ -23,6 +23,8 @@ func (m Model) startFilter() Model {
 
 func (p filterPrompt) place() place { return filterKeys }
 
+func (p filterPrompt) takesText() bool { return true }
+
 func (p filterPrompt) pausesRefresh() bool { return false }
 
 func (p filterPrompt) applied(m Model) (Model, layer) {
@@ -62,6 +64,8 @@ func (m Model) startCommand() Model {
 }
 
 func (p commandPrompt) place() place { return commandKeys }
+
+func (p commandPrompt) takesText() bool { return true }
 
 func (p commandPrompt) pausesRefresh() bool { return false }
 

@@ -45,20 +45,13 @@ func (p sortPicker) key(m Model, _ tea.KeyPressMsg) (Model, layer, tea.Cmd) { re
 
 func (p sortPicker) paste(m Model, _ string) (Model, layer) { return m, p }
 
+func (p sortPicker) takesText() bool { return false }
+
 func (p sortPicker) pausesRefresh() bool { return false }
 
-func (p sortPicker) move(m Model, key string) (Model, layer, tea.Cmd) {
+func (p sortPicker) move(m Model, s step) (Model, layer, tea.Cmd) {
 	last := len(sortChoices(specOf(m.current().kind))) - 1
-	switch key {
-	case "j", "down":
-		p.cursor = min(p.cursor+1, last)
-	case "k", "up":
-		p.cursor = max(p.cursor-1, 0)
-	case "g":
-		p.cursor = 0
-	case "G":
-		p.cursor = last
-	}
+	p.cursor = max(min(s.from(p.cursor, last), last), 0)
 	return m, p, nil
 }
 
