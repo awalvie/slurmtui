@@ -5,13 +5,27 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/awalvie/slurmtui/internal/keymap"
 	"go.yaml.in/yaml/v3"
 )
 
 type file struct {
 	refreshSeconds int
 	readOnly       *bool
-	contexts       []Context
+	// keymap is the name of the preset, or "" when the file names none.
+	keymap string
+	// keys are the entries of keys:.
+	keys     []keysEntry
+	contexts []Context
+}
+
+// keysEntry is one override of keys: with its YAML nodes, so that an error
+// from the keymap checks can name the line.
+type keysEntry struct {
+	override keymap.Override
+	action   *yaml.Node
+	path     string
+	keys     []*yaml.Node
 }
 
 type fieldError struct {
@@ -47,6 +61,11 @@ func parse(data []byte) (file, error) {
 }
 
 func eachField(n *yaml.Node, path string, fn func(key string, value *yaml.Node, path string) error) error {
+	return eachPair(n, path, func(key, value *yaml.Node, path string) error { return fn(key.Value, value, path) })
+}
+
+// eachPair is eachField with the key node, for an error on the key.
+func eachPair(n *yaml.Node, path string, fn func(key, value *yaml.Node, path string) error) error {
 	if n.Kind != yaml.MappingNode {
 		return fail(n, strings.TrimPrefix(path, "."), "must be a mapping")
 	}
@@ -58,7 +77,7 @@ func eachField(n *yaml.Node, path string, fn func(key string, value *yaml.Node, 
 			return fail(n.Content[i], sub, "is set twice")
 		}
 		seen[key] = true
-		if err := fn(key, n.Content[i+1], sub); err != nil {
+		if err := fn(n.Content[i], n.Content[i+1], sub); err != nil {
 			return err
 		}
 	}
@@ -79,6 +98,16 @@ func parseSlurmtui(n *yaml.Node, path string, f *file) error {
 		case "readOnly":
 			f.readOnly = new(bool)
 			return decode(value, path, f.readOnly)
+		case "keymap":
+			if err := decodeText(value, path, &f.keymap); err != nil {
+				return err
+			}
+			if _, err := keymap.Preset(f.keymap); err != nil {
+				return fail(value, path, "%s", err)
+			}
+			return nil
+		case "keys":
+			return parseKeys(value, path, f)
 		case "contexts":
 			return eachField(value, path, func(name string, value *yaml.Node, path string) error {
 				ctx, err := parseContext(name, value, path)
@@ -91,6 +120,49 @@ func parseSlurmtui(n *yaml.Node, path string, f *file) error {
 		}
 		return fail(value, path, "unknown field")
 	})
+}
+
+// parseKeys reads the overrides of keys:. The keymap checks run later, in
+// Resolve, because the preset can come from the --keymap flag.
+func parseKeys(n *yaml.Node, path string, f *file) error {
+	return eachPair(n, path, func(action, value *yaml.Node, path string) error {
+		if value.Kind != yaml.SequenceNode {
+			return fail(value, path, "must be a list of keys, [] for none")
+		}
+		e := keysEntry{override: keymap.Override{Action: action.Value, Keys: []string{}}, action: action, path: path}
+		for i, item := range value.Content {
+			if item.Kind != yaml.ScalarNode || item.Tag != "!!str" {
+				return fail(item, keyPath(path, i), "must be a key name; put a key such as \"?\" in quotes")
+			}
+			e.override.Keys = append(e.override.Keys, item.Value)
+			e.keys = append(e.keys, item)
+		}
+		f.keys = append(f.keys, e)
+		return nil
+	})
+}
+
+func keyPath(path string, i int) string {
+	return fmt.Sprintf("%s[%d]", path, i)
+}
+
+// override applies the overrides of keys: to a preset. An error names the
+// line and field of the bad value.
+func (f file) override(k keymap.Keymap) (keymap.Keymap, error) {
+	overrides := make([]keymap.Override, len(f.keys))
+	for i, e := range f.keys {
+		overrides[i] = e.override
+	}
+	k, err := k.Override(overrides)
+	var bad *keymap.Error
+	if !errors.As(err, &bad) || bad.Override < 0 {
+		return k, err
+	}
+	at := f.keys[bad.Override]
+	if bad.Key < 0 {
+		return keymap.Keymap{}, fail(at.action, at.path, "%s", bad.Msg)
+	}
+	return keymap.Keymap{}, fail(at.keys[bad.Key], keyPath(at.path, bad.Key), "%s", bad.Msg)
 }
 
 func parseContext(name string, n *yaml.Node, path string) (Context, error) {

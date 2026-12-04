@@ -1,6 +1,6 @@
 # Testing
 
-Tests drive slurmtui through `app.Main`, as a user does, and check the screen and the requests that the fake slurmrestd receives (ADR 0003). Three other seams: hostlist expansion, the redaction of a Token and the Cluster key (`internal/auth/redact_test.go`), because slurmtui never prints them, and the README checks in `internal/ui` and `internal/config` (Look at the screen).
+Tests drive slurmtui through `app.Main`, as a user does, and check the screen and the requests that the fake slurmrestd receives (ADR 0003). Five other seams: hostlist expansion, the redaction of a Token and the Cluster key (`internal/auth/redact_test.go`), because slurmtui never prints them, the keymap checks and the generated key text in `internal/keymap` (for each preset), the key text of each `bindings` row in each preset (`internal/ui/keymap_test.go`), and the README checks in `internal/ui` and `internal/config` (Look at the screen).
 
 ## The harness
 
@@ -44,7 +44,7 @@ Tests check cells. Before you say that UI work is done, also look at the screen:
 - Run slurmtui in tmux on its own server: `tmux -L agents new-session -d -s look -x 120 -y 40 '<command>'`, then `tmux -L agents capture-pane -p -t look`. Use `-L agents` for every tmux command. Never use the user's tmux server, and never set global options. Kill the server after: `tmux -L agents kill-server`.
 - `just screenshots` makes the PNGs in `assets/screenshots/` with VHS. Read them. They show colours, glyph widths and alignment as a real terminal draws them.
 - `just readme-preview` renders `README.md` with GitHub's renderer to `result-readme.pdf`. Read the pages before you say README work is done.
-- Tests compare `README.md` with the code: the flag table with `slurmtui -h` (`internal/app/readme_test.go`), the key tables with `internal/ui/keymap.go`, and the config example with the config parser. Section names and table shapes are read by `internal/readme`.
+- Tests compare `README.md` with the code: the flag table with `slurmtui -h` (`internal/app/readme_test.go`), the key tables with `internal/ui/keymap.go` and each preset (one key column for each preset), and the config example with the config parser. Section names and table shapes are read by `internal/readme`.
 
 ## Integration tests against real slurmrestd
 
@@ -70,6 +70,6 @@ The seed jobs use all free CPUs, so a job that a test submits stays pending. Sub
 - **Line endings:** the harness turns `\n` into `\r\n` before the emulator, like a TTY in cooked mode. Bubble Tea does not use raw mode when its output is not a TTY, so it relies on the terminal for this.
 - **Colour:** the harness sets `CLICOLOR_FORCE=1`. Without it, Bubble Tea removes all colour from output that is not a TTY.
 - **Locking:** `SafeEmulator.CellAt` returns a pointer into the screen buffer. The harness holds its own lock (`termMu`) across each write and across each full read of cells.
-- **Escape:** a lone `\x1b` on the pipe never reaches slurmtui as `esc`, and it blocks the input after it (even ctrl-c). Send `escKey` (the kitty form `\x1b[27u`).
+- **Escape:** a lone `\x1b` on the pipe never reaches slurmtui as `esc`, and it blocks the input after it (even ctrl-c). Send `escKey` (the kitty form `\x1b[27u`). An `alt-` key is `\x1b` and the key, for example `\x1bx`.
 - **Dropped ticks:** a test advanced the clock while a refresh still ran, so the tick was dropped and the expected refresh never came. The old waits looked only for a frame title, a request count or text that was already on the screen. CI failed on most runs. See the two bullets on waits in The harness.
 - **Timers:** slurmtui timers use the injected `clock.Clock`, never `tea.Tick` or `time.After`. `testing/synctest` does not work here, because goroutines that wait on httptest sockets are never "durably blocked".

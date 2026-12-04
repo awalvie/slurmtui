@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/awalvie/slurmtui/internal/auth"
-	"github.com/awalvie/slurmtui/internal/clock"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -60,19 +58,21 @@ const (
 )
 
 type Setup struct {
-	draft    Draft
-	focus    setupField
-	connect  Connect
-	clock    clock.Clock
-	interval time.Duration
-	testing  bool
-	err      error
-	width    int
-	height   int
+	draft   Draft
+	focus   setupField
+	connect Connect
+	// open makes the Model after the setup form connects.
+	open    func(Source, Session) Model
+	testing bool
+	err     error
+	width   int
+	height  int
 }
 
-func NewSetup(draft Draft, connect Connect, clk clock.Clock, interval time.Duration) Setup {
-	return Setup{draft: draft, connect: connect, clock: clk, interval: interval}
+// NewSetup makes the setup form. open makes the Model that replaces the
+// form when it connects.
+func NewSetup(draft Draft, connect Connect, open func(Source, Session) Model) Setup {
+	return Setup{draft: draft, connect: connect, open: open}
 }
 
 type connectedMsg struct {
@@ -98,7 +98,7 @@ func (m Setup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 			return m, nil
 		}
-		var nodes tea.Model = New(msg.connected.Source, msg.connected.Session, m.clock, m.interval)
+		var nodes tea.Model = m.open(msg.connected.Source, msg.connected.Session)
 		nodes, _ = nodes.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 		return nodes, nodes.Init()
 	case tea.KeyPressMsg:
@@ -133,9 +133,9 @@ func (m *Setup) editText(change func(textInput) textInput) {
 }
 
 func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
-	if key == "ctrl+c" {
-		return m, tea.Quit
+	key := keyOf(msg)
+	if b, ok := fixedRow(always, key); ok {
+		return b.form(m)
 	}
 	if m.testing {
 		return m, nil
@@ -144,7 +144,7 @@ func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab", "down":
 		m.focus = (m.focus + 1) % setupFieldCount
 		return m, nil
-	case "shift+tab", "up":
+	case "shift-tab", "up":
 		m.focus = (m.focus + setupFieldCount - 1) % setupFieldCount
 		return m, nil
 	case "enter":
@@ -164,15 +164,26 @@ func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.focus == kindField {
-		switch key {
-		case "left", "h":
-			m.draft.Kind = (m.draft.Kind + tokenKinds - 1) % tokenKinds
-		case "right", "l", "space":
-			m.draft.Kind = (m.draft.Kind + 1) % tokenKinds
+		if b, ok := fixedRow(tokenSource, key); ok {
+			return b.form(m)
 		}
 		return m, nil
 	}
 	m.editText(func(t textInput) textInput { return t.edit(msg) })
+	return m, nil
+}
+
+func (m Setup) quit() (Setup, tea.Cmd) {
+	return m, tea.Quit
+}
+
+func (m Setup) previousKind() (Setup, tea.Cmd) {
+	m.draft.Kind = (m.draft.Kind + tokenKinds - 1) % tokenKinds
+	return m, nil
+}
+
+func (m Setup) nextKind() (Setup, tea.Cmd) {
+	m.draft.Kind = (m.draft.Kind + 1) % tokenKinds
 	return m, nil
 }
 
@@ -184,7 +195,7 @@ const (
 	setupInset     = dialogBodyInset
 )
 
-var setupHints = []hint{{"tab", "next"}, {"shift-tab", "previous"}, {"←/→", "change"}, {"enter", "select"}}
+var setupHints = []hint{{key: "tab", label: "next"}, {key: "shift-tab", label: "previous"}, {key: "←/→", label: "change"}, {key: "enter", label: "select", keep: true}}
 
 func (m Setup) tokenValue() (string, string) {
 	switch m.draft.Kind {

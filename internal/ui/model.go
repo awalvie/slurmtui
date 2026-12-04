@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/awalvie/slurmtui/internal/auth"
 	"github.com/awalvie/slurmtui/internal/clock"
+	"github.com/awalvie/slurmtui/internal/keymap"
 	"github.com/awalvie/slurmtui/internal/slurm"
 )
 
@@ -57,6 +58,7 @@ type Model struct {
 	// data changed.
 	snapshotGen int
 	tables      *tableCache
+	keymap      keymap.Keymap
 
 	// layers are the pop-ups and prompts on top of the panes, the top last.
 	layers        []layer
@@ -64,8 +66,8 @@ type Model struct {
 	refreshQueued bool
 }
 
-func New(source Source, session Session, clk clock.Clock, interval time.Duration) Model {
-	return Model{source: source, session: session, clock: clk, interval: interval, tables: &tableCache{}, fetching: true, stack: []frame{{kind: overviewView}}, nodePane: frame{kind: nodesView}, jobPane: frame{kind: jobsView}, focus: nodesView}
+func New(source Source, session Session, keys keymap.Keymap, clk clock.Clock, interval time.Duration) Model {
+	return Model{source: source, session: session, clock: clk, interval: interval, tables: &tableCache{}, keymap: keys, fetching: true, stack: []frame{{kind: overviewView}}, nodePane: frame{kind: nodesView}, jobPane: frame{kind: jobsView}, focus: nodesView}
 }
 
 type refreshTickMsg struct{}
@@ -150,12 +152,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
-	if key == "ctrl+c" {
-		return m, tea.Quit
+	key := keyOf(msg)
+	if b, ok := fixedRow(always, key); ok {
+		return b.do(m, key)
 	}
 	if _, open := m.topLayer(); open {
-		return m.layerKey(msg)
+		return m.layerKey(msg, key)
 	}
 	return m.paneKey(key)
 }
@@ -182,6 +184,9 @@ func screenSize(width, height int) (int, int) {
 func altView(screen string) tea.View {
 	v := tea.NewView(screen)
 	v.AltScreen = true
+	// With the kitty keyboard protocol, alt-< comes as alt and shift and `,`.
+	// The terminal gives the shifted key `<` only when asked (keyOf).
+	v.KeyboardEnhancements.ReportAlternateKeys = true
 	return v
 }
 

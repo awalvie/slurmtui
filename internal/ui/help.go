@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/awalvie/slurmtui/internal/keymap"
 	"github.com/awalvie/slurmtui/internal/slurm"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -58,22 +59,22 @@ const (
 	helpPaneTitle  = "Help"
 )
 
-func groupBlocks(readOnly bool) [][]string {
-	groups := helpGroups()
+func groupBlocks(k keymap.Keymap, readOnly bool) [][]string {
+	groups := helpGroups(k)
 	keyWidth := 0
 	for _, g := range groups {
-		for _, b := range g.bindings {
-			keyWidth = max(keyWidth, ansi.StringWidth(b.shown)+helpKeyGap)
+		for _, r := range g.rows {
+			keyWidth = max(keyWidth, ansi.StringWidth(r.keys)+helpKeyGap)
 		}
 	}
 	var blocks [][]string
 	for _, g := range groups {
 		block := []string{helpGroupInset + keyStyle.Render(g.name)}
-		for _, b := range g.bindings {
-			if b.writes && readOnly {
+		for _, r := range g.rows {
+			if r.writes && readOnly {
 				continue
 			}
-			block = append(block, helpRowInset+keyStyle.Render(fitLeft(b.shown, keyWidth))+textStyle.Render(b.help))
+			block = append(block, helpRowInset+keyStyle.Render(fitLeft(r.keys, keyWidth))+textStyle.Render(r.help))
 		}
 		blocks = append(blocks, append(block, ""))
 	}
@@ -108,8 +109,8 @@ func columnsOf(blocks [][]string, count int) [][]string {
 	}
 }
 
-func helpLines(readOnly bool, room int) []string {
-	blocks := groupBlocks(readOnly)
+func helpLines(k keymap.Keymap, readOnly bool, room int) []string {
+	blocks := groupBlocks(k, readOnly)
 	columnWidth := 0
 	for _, b := range blocks {
 		columnWidth = max(columnWidth, widest(b)+helpColumnGap)
@@ -159,12 +160,14 @@ func (h helpPopup) key(m Model, _ tea.KeyPressMsg) (Model, layer, tea.Cmd) { ret
 
 func (h helpPopup) paste(m Model, _ string) (Model, layer) { return m, h }
 
+func (h helpPopup) takesText() bool { return false }
+
 func (h helpPopup) pausesRefresh() bool { return false }
 
 func (h helpPopup) page(m Model, width, height int) page {
-	lines := helpLines(m.session.ReadOnly, width-boxBorders-helpRightInset)
+	lines := helpLines(m.keymap, m.session.ReadOnly, width-boxBorders-helpRightInset)
 	rows := max(height-boxBorders-1, 1)
-	return page{lines: lines, room: min(rows, len(lines))}
+	return page{lines: lines, room: min(rows, len(lines)), hasMarkers: true}
 }
 
 func (h helpPopup) view(m Model, width, height int) ([]string, string) {
@@ -179,8 +182,8 @@ func (h helpPopup) view(m Model, width, height int) ([]string, string) {
 	}.render(), ""
 }
 
-func (h helpPopup) scroll(m Model, key string) (Model, layer, tea.Cmd) {
+func (h helpPopup) scroll(m Model, s step) (Model, layer, tea.Cmd) {
 	width, height := m.popupSize()
-	h.top = h.page(m, width, height).scrolled(h.top, key)
+	h.top = h.page(m, width, height).scrolled(h.top, s)
 	return m, h, nil
 }

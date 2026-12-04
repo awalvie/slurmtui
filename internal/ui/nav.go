@@ -3,6 +3,8 @@ package ui
 import (
 	"maps"
 	"slices"
+
+	"github.com/awalvie/slurmtui/internal/keymap"
 )
 
 // target is the row that a describe or JSON frame shows.
@@ -141,7 +143,7 @@ func (m Model) esc() escStep {
 		}}
 	}
 	return escStep{do: func(m Model) Model {
-		return m.say(flashWarning, "esc: nothing to clear · no filter and no node scope")
+		return m.say(flashWarning, m.pressFor(keymap.Back, "%s: ")+"nothing to clear · no filter and no node scope")
 	}}
 }
 
@@ -174,21 +176,6 @@ func (m Model) setCursor(f frame, at cursorAt) Model {
 	cursors[f.id()] = at
 	m.cursors = cursors
 	return m
-}
-
-func (m Model) moveCursor(delta int) Model {
-	f := m.current()
-	rows := m.table(f).rows
-	return m.withCursor(f, rows, m.cursorIn(f, rows)+delta)
-}
-
-func (m Model) cursorTo(i int) Model {
-	f := m.current()
-	rows := m.table(f).rows
-	if i < 0 {
-		i = len(rows) - 1
-	}
-	return m.withCursor(f, rows, i)
 }
 
 func (m Model) selectedRow() (row, bool) {

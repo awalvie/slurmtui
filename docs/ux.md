@@ -201,7 +201,8 @@ The hints show the keys of the focused pane, in this order. They change with the
 - Error pop-up: `enter ok`, `esc close`. When its text scrolls, `j/k scroll` first.
 - Sort picker: `j/k move`, `enter sort`, `esc close`.
 - Read-only: no `D`, `U` or `ctrl-d` hint.
-- `y`, `S`, `g/G`, `:` commands and `ctrl-r` are only in help.
+- `y`, `S`, `g/G`, the page keys, `:` commands and `ctrl-r` are only in help.
+- The keys in the hints and in help come from the keymap (Keymaps). This section shows the `default` keys.
 
 ### Bottom line
 
@@ -210,7 +211,7 @@ The hints show the keys of the focused pane, in this order. They change with the
 - Freshness: `● 3s` while the last refresh worked (`●` in `ok`, the age in `dim`). `○ stale 47s` after a failed refresh (`○` in `warn`, the text in `dim`). `○ no data` in `dim` before the first load completes (sofka `sync_indicator`).
 - Flash: info in `ok`, warning in `warn`, error in `bad`. A warning is a key that does nothing in the current place. An error is a failed refresh. If the flash does not fit, it is cut with `…`.
 - While the user types a filter: `/` in `accent` bold at column 1 (the border column), so the typed text starts in column 2, the text in `text`, a `█` cursor in `accent`, 2 spaces, then `enter keep · esc undo · filtering Nodes` in `dim`. A command uses `:` in the same form, with `enter run · esc cancel`.
-- Text fields: the filter, the `:` prompt, the dialog field and the setup form fields take the same keys (k9s). Type or paste to add text, `backspace` removes one character, `ctrl-u` clears the field. A paste puts a space for each line break, because a field holds one line.
+- Text fields: the filter, the `:` prompt, the dialog field and the setup form fields take the same keys (k9s). Type or paste to add text, `backspace` removes one character, `ctrl-u` clears the field. A paste puts a space for each line break, because a field holds one line. While a dialog field has the focus, these keys go to the field before the dialog keys.
 - While a dialog is open, the header is faded (Dialogs). Thus the bottom line shows the dialog hints at column 2, in the hint form, separated by ` · `. If they do not fit, slurmtui removes hints from the end, but keeps `enter confirm` and `esc keep`.
 
 ### Dialogs
@@ -304,7 +305,7 @@ The setup form uses the dialog rules, plus these rules (sofka `draw_plugin_form`
 - After the key groups, help shows two legend groups, with the same layout as the key groups. Each row has one entry: the glyph in the key column, in its state colour (suffixes in `key`), then the word in `text`:
   - `States`: `✕` down or failed, `◆` drain, `◐` mixed, `●` allocated, `○` idle, `◌` other, `◷` pending, `▶` running, `◼` completing, `✓` completed.
   - `Node suffixes`: `*` not responding, `~` powered off, `#` powering up, `!` power down pending, `%` powering down, `$` maintenance, `@` reboot requested, `^` reboot issued.
-- These views do not wrap. A line that is too long is cut with `…`. `j` and `k` scroll. Help is never taller than the body minus 2. When help does not fit, it scrolls with `j/k` and `g/G`. When help has more rows below, its last visible row above the blank row is `↓ more` in `accent`. When it has more rows above, its first row is `↑ more` in `accent`.
+- These views do not wrap. A line that is too long is cut with `…`. `j` and `k` scroll. `pgdown` or `ctrl-f` scrolls one page down, `pgup` or `ctrl-b` one page up. A page is the rows that the view shows. Help is never taller than the body minus 2. When help does not fit, it scrolls with `j/k`, `g/G` and the page keys. In help, a page is 2 rows less than the rows that show, so that the row under `↓ more` shows after a page down. When help has more rows below, its last visible row above the blank row is `↓ more` in `accent`. When it has more rows above, its first row is `↑ more` in `accent`.
 
 ### Sort picker
 
@@ -393,8 +394,9 @@ The Jobs pane of the Overview and the full-screen `:jobs` view use the same colu
 - `/` filters the focused pane by regex. `! x` inverts (k9s). The regex matches the row's cells joined by spaces, without regard to case (k9s). The rows change as you type. `enter` keeps the filter. `esc` while typing puts back the filter from before. A bad regex shows no rows and the error in the flash.
 - A key that does nothing in the focused pane is a warning in the flash that names the right place, for example `ctrl-d cancels a job · press tab to focus Jobs`, or `x does nothing here · ? lists the keys`. An unknown command is a warning too: `:xyz is not a command · ? lists the commands`.
 - `ctrl-r` refreshes now (k9s, sofka).
-- `?` help. `esc`, `?` or `q` closes it. A ticket that adds a pane key adds one entry to `bindings` in `internal/ui/keymap.go`. The entry gives the key, its pane, its help row, its hint and its action, so the key, the hints and Help come from one table. The same table holds the `:` commands and the Help rows for dialogs and for describe and JSON. Read-only mode hides the hints and help rows with `writes`.
-- `j`/`k`, arrows, `g` (top), `G` (bottom).
+- `?` help. `esc`, `?` or `q` closes it.
+- To add an action, change three places. In `internal/keymap`, add the action to the catalogue with its places, and give it keys in each preset, with the key text of its Help row and hint. In `bindings` in `internal/ui/keymap.go`, add a row for each pane or layer where it works: the action, its help row, its hint and its `do`. So the keys, the hints and Help of an action come from the keymap and `bindings`. `bindings` also holds the `:` commands and two groups of fixed keys that are in no preset: `ctrl-c`, and the Token source keys of the setup form. The other keys of the setup form (`tab`, `down`, `shift-tab`, `up`, `enter`) are in `Setup.key` in `internal/ui/setup.go`. Read-only mode hides the hints and help rows with `writes`.
+- `j`/`k`, arrows, `g` (top), `G` (bottom). `pgdown` or `ctrl-f` moves the cursor one page down, `pgup` or `ctrl-b` one page up. A page is the table rows that the focused pane shows.
 - The cursor stays on the same node name or job ID across refreshes. If that row is gone, the cursor keeps its index, clamped (sofka).
 
 ## Sorting
@@ -461,12 +463,58 @@ The form follows the Dialogs and Forms rules in Visual system.
 - With Paste, the token field shows only `[hidden, N characters]`. After a successful test, slurmtui opens the Overview and saves nothing. The form says "A pasted token is used for this session only."
 - `Quit` or `ctrl-c` exits with code 0.
 
+## Keymaps
+
+A keymap gives the keys of each action. The keys in the other sections of this file are those of the `default` keymap.
+
+- Presets: `default` (k9s keys) and `emacs`. The emacs preset follows the read-only list modes of emacs (dired, magit, proced): `n`/`p` move, `alt-<`/`alt->` first and last row, `ctrl-v`/`alt-v` page, `ctrl-s` filter, `ctrl-g` back, `s` sort, `g` refresh, `k` cancels a job, `alt-x` opens the `:` prompt. Where emacs has no clear model, it keeps the default letters. It has no `j`, no `k` as up, and no `h`/`l` in dialogs.
+- `keymap:` or `--keymap` picks the preset. A preset is a full keymap: it replaces the other preset, it does not add to it.
+- `keys:` gives the full key list of an action, in place of the list of the preset. `[]` unbinds the action. Keys are written as the UI shows them: `ctrl-n`, `alt-<`, `shift-tab`, `enter`, `pgdown`, `space`, or one character. There are no key sequences such as `ctrl-x o`. Put a key that YAML reads as a sign in quotes, for example `"?"`.
+- An action applies in fixed places. The code sets them; config cannot change them. Each place keeps its own meaning of the action: `quit` quits from a pane but closes help.
+- The action names are part of the config, so they never change:
+
+| Action | Places | Does |
+|---|---|---|
+| `down` `up` | panes, describe and JSON, error pop-up, help, sort picker | Move the cursor or scroll |
+| `top` `bottom` | panes, describe and JSON, error pop-up, help, sort picker | First or last row |
+| `page-down` `page-up` | panes, describe and JSON, help | One page down or up |
+| `open` | panes | Node: its jobs. Job: describe |
+| `describe` | panes | Describe |
+| `raw-json` | panes | Raw JSON |
+| `sort` | panes | Open the sort picker |
+| `filter` | panes | Open the filter prompt |
+| `other-pane` | panes (Overview only) | Focus the other pane |
+| `node-drain` | Nodes pane | Drain, or edit the reason |
+| `node-resume` | Nodes pane | Resume |
+| `job-cancel` | Jobs pane | Cancel |
+| `job-nodes` | Jobs pane | Nodes of the job |
+| `back` | all places | Panes: clear the filter, then the scope, then back. Pop-ups and prompts: close, keep, undo or cancel |
+| `confirm` | dialogs, error pop-up, sort picker, filter, `:` prompt | Push the button, ok, pick, keep or run |
+| `next` `prev` | dialogs | Next or previous field or button |
+| `left` `right` | dialogs (not on the text field) | Focus the action or keep button |
+| `quit` | panes, describe and JSON, help, sort picker | Panes: quit. Others: back or close |
+| `help` | panes, describe and JSON, help | Open help. In help, close it |
+| `refresh` | panes, describe and JSON, help | Refresh now |
+| `command` | panes, describe and JSON | Open the `:` prompt |
+
+- Fixed keys, in no keymap: `ctrl-c` always quits, in every place. Text-field editing (typing, `backspace`, `ctrl-u`, paste). The setup form keys. The `:` command names.
+- A text field takes every printable key and the edit keys `backspace` and `ctrl-u`. In a dialog, these keys go to the text field when it has the focus, before the keymap. The filter and the `:` prompt are always text fields.
+- Startup errors, in the format of config errors (Config): an unknown preset, action or key; the same key on two actions whose places overlap, after `keys:` (the error names both actions); a printable key, `backspace` or `ctrl-u` on an action that applies in the filter or the `:` prompt; `ctrl-c` in any list.
+- Help and the hints: each preset gives the key text of each Help row and hint, for example `j/k ↑/↓` and `j/k`. When `keys:` changes an action of a row, the row shows generated text: the key lists of its actions joined position by position, with `/` between actions and a space between positions. Arrow keys show as `↑ ↓ ← →`. The hint shows the first position only. When the actions have different numbers of keys, the extra keys show alone. `top: [home]` gives `home/G` in Help.
+- Flash text names the first key of the action, for example `· press tab to focus Jobs` or `· ? lists the keys`. When the action has no key, that part is not there.
+- The UI does not show the name of the keymap.
+- `esc` and `alt-` keys: a terminal sends `alt-x` as ESC and `x`, and `esc` as a lone ESC. When `esc` and an `alt-` key come in one read, for example over a slow SSH link, Bubble Tea reads them as the `alt-` key only, and the `esc` is lost. Keys that you type come in separate reads.
+
 ## Config
 
 ```yaml
 slurmtui:
   refreshRate: 5
   readOnly: false
+  keymap: emacs
+  keys:
+    job-cancel: [ctrl-d]
+    describe: []
   contexts:
     prod:
       url: https://slurm.example:6820
@@ -488,7 +536,8 @@ slurmtui:
 - No Context selected from the config file: `--url` and `SLURM_JWT` are enough (`--user` is optional, see `tokenEnv`). If one is missing, the setup form opens with the others filled in.
 - Config errors start with the file path, the line and the field path, for example `line 7: slurmtui.contexts.prod.password: unknown field`.
 - `refreshRate`: whole seconds, at least 2. `-r/--refresh` has priority.
-- Flags: `--context` (required when there are several contexts), `-r/--refresh` (whole seconds, at least 2, as in k9s), `--readonly`, `--write`. `-h/--help` prints the flags and exits with code 0.
+- `keymap`: `default` or `emacs`. No `keymap` is `default`. `--keymap` has priority. `keys`: the overrides of actions (Keymaps). Both are only at the top level, not in a context.
+- Flags: `--context` (required when there are several contexts), `-r/--refresh` (whole seconds, at least 2, as in k9s), `--keymap`, `--readonly`, `--write`. `-h/--help` prints the flags and exits with code 0.
 
 ## Secrets
 
