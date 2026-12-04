@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/awalvie/slurmtui/internal/keymap"
@@ -61,16 +62,14 @@ var layerPlaces = map[place]keymap.Place{
 // keys: the `:` commands, ctrl-c and the setup form.
 type binding struct {
 	action keymap.Action
-	// keys of a fixed row are its keys. The keys of an action row are the
-	// keys of the default preset, which README.md lists (readme_test.go);
-	// dispatch reads the keymap of the Model.
+	// keys are the keys of a fixed row. An action row has none: the keymap of
+	// the Model gives them.
 	keys []string
 	// shows are the actions whose keys the Help row and the hint of the row
 	// show, when they are more than the action of the row.
 	shows []keymap.Action
 	// shown and hintKey are the key text of a fixed row in Help and in the
-	// hints. An action row with Help text gets shown from the default
-	// preset, for error messages.
+	// hints.
 	shown     string
 	hintKey   string
 	place     place
@@ -143,11 +142,14 @@ const (
 	oneUp
 	toFirst
 	toLast
+	pageDown
+	pageUp
 )
 
 // from gives the index that the step goes to from at. last is the index of
-// toLast. The caller clamps the result to its rows.
-func (s step) from(at, last int) int {
+// toLast, and page is the rows of one page. The caller clamps the result to
+// its rows.
+func (s step) from(at, last, page int) int {
 	switch s {
 	case oneDown:
 		return at + 1
@@ -157,6 +159,10 @@ func (s step) from(at, last int) int {
 		return 0
 	case toLast:
 		return last
+	case pageDown:
+		return at + page
+	case pageUp:
+		return at - page
 	}
 	panic(fmt.Sprintf("unknown step %d", s))
 }
@@ -172,6 +178,15 @@ func moveRows(p place, help string, hint func(Model) string, do func(step) func(
 	}
 }
 
+// pageRows are the rows of the two page actions in a place. The row of
+// PageDown holds the Help row of both.
+func pageRows(p place, help string, do func(step) func(Model, string) (Model, tea.Cmd)) []binding {
+	return []binding{
+		{action: keymap.PageDown, shows: []keymap.Action{keymap.PageDown, keymap.PageUp}, place: p, help: help, do: do(pageDown)},
+		{action: keymap.PageUp, place: p, do: do(pageUp)},
+	}
+}
+
 // onStep makes the do functions of the move rows of a layer.
 func onStep[L layer](f func(l L, m Model, s step) (Model, layer, tea.Cmd)) func(step) func(Model, string) (Model, tea.Cmd) {
 	return func(s step) func(Model, string) (Model, tea.Cmd) {
@@ -183,7 +198,7 @@ func cursorStep(s step) func(Model, string) (Model, tea.Cmd) {
 	return just(func(m Model) Model {
 		f := m.current()
 		rows := m.table(f).rows
-		return m.withCursor(f, rows, s.from(m.cursorIn(f, rows), len(rows)-1))
+		return m.withCursor(f, rows, s.from(m.cursorIn(f, rows), len(rows)-1, m.paneRows()))
 	})
 }
 
@@ -206,15 +221,19 @@ func init() {
 		{action: keymap.JobNodes, place: jobsPane, help: "Show the nodes of the job", otherPane: "shows the nodes of a job", do: just(Model.nodesOfJob)},
 		{action: keymap.Top, shows: []keymap.Action{keymap.Top, keymap.Bottom}, place: bothPanes, help: "First or last row", do: cursorStep(toFirst)},
 		{action: keymap.Bottom, place: bothPanes, do: cursorStep(toLast)},
-		{action: keymap.Sort, place: bothPanes, help: "Sort by a column", do: just(Model.openSortPicker)},
-		{action: keymap.RawJSON, place: bothPanes, help: "Raw JSON of the node or job", do: just(func(m Model) Model { return m.openDetail(jsonView) })},
-		{action: keymap.Filter, place: bothPanes, help: "Filter (regex, ! inverts)", hint: Model.filterHint, do: just(Model.startFilter)},
-		{action: keymap.Back, place: bothPanes, help: "Clear the filter, then the scope, then back", hint: Model.escHint, do: just(Model.back)},
-		{action: keymap.OtherPane, place: bothPanes, help: "Other pane", hint: Model.tabHint, do: Model.tab},
-		{action: keymap.Refresh, place: anywhere, help: "Refresh now", do: refresh},
-		{action: keymap.Quit, place: anywhere, help: "Quit; in describe, JSON and help, back", hint: Model.quitHint, do: Model.quitOrBack},
 	},
+		pageRows(bothPanes, "One page down or up", cursorStep),
+		[]binding{
+			{action: keymap.Sort, place: bothPanes, help: "Sort by a column", do: just(Model.openSortPicker)},
+			{action: keymap.RawJSON, place: bothPanes, help: "Raw JSON of the node or job", do: just(func(m Model) Model { return m.openDetail(jsonView) })},
+			{action: keymap.Filter, place: bothPanes, help: "Filter (regex, ! inverts)", hint: Model.filterHint, do: just(Model.startFilter)},
+			{action: keymap.Back, place: bothPanes, help: "Clear the filter, then the scope, then back", hint: Model.escHint, do: just(Model.back)},
+			{action: keymap.OtherPane, place: bothPanes, help: "Other pane", hint: Model.tabHint, do: Model.tab},
+			{action: keymap.Refresh, place: anywhere, help: "Refresh now", do: refresh},
+			{action: keymap.Quit, place: anywhere, help: "Quit; in describe, JSON and help, back", hint: Model.quitHint, do: Model.quitOrBack},
+		},
 		moveRows(detailPanes, "Scroll", label("scroll"), scrollStep),
+		pageRows(detailPanes, "", scrollStep),
 		[]binding{
 			{action: keymap.Back, place: detailPanes, help: "Back", hint: Model.escHint, do: just(Model.back)},
 			{action: keymap.Help, place: anywhere, hint: label("more"), do: just(Model.openHelp)},
@@ -233,6 +252,7 @@ func init() {
 			{action: keymap.Back, place: alertKeys, hint: label("close"), do: on(closes[alert])},
 		},
 		moveRows(helpKeys, "", label("scroll"), onStep(helpPopup.scroll)),
+		pageRows(helpKeys, "", onStep(helpPopup.scroll)),
 		[]binding{
 			{action: keymap.Back, shows: []keymap.Action{keymap.Back, keymap.Quit, keymap.Help}, place: helpKeys, hint: label("back"), do: on(closes[helpPopup])},
 			{action: keymap.Quit, place: helpKeys, do: on(closes[helpPopup])},
@@ -256,23 +276,6 @@ func init() {
 			{keys: []string{"left", "h"}, place: tokenSource, form: Setup.previousKind},
 			{keys: []string{"right", "l", "space"}, place: tokenSource, form: Setup.nextKind},
 		})
-	defaults := keymap.Default()
-	for i, b := range bindings {
-		if b.fixed() {
-			continue
-		}
-		for _, k := range defaults.Keys(b.action) {
-			bindings[i].keys = append(bindings[i].keys, string(k))
-		}
-		if b.help == "" && b.hint == nil {
-			continue
-		}
-		// keyText panics if the preset has no text for the row, so a bad
-		// table fails at start.
-		if text := b.keyText(defaults); b.help != "" {
-			bindings[i].shown = text.Help
-		}
-	}
 }
 
 // keymapPlace is the keymap place of a view.
@@ -500,6 +503,21 @@ func (m Model) nodesOfJob() Model {
 
 func (m Model) unknownKey(key string) Model {
 	return m.say(flashWarning, keyName(key)+" does nothing here"+m.pressFor(keymap.Help, " · %s lists the keys"))
+}
+
+// keyOf gives the name of a key press. With the kitty keyboard protocol, a
+// terminal sends a key with shift as the base key plus shift, and the shifted
+// key apart (altView asks for it). Bubble Tea names alt and shift and `,` as
+// "alt+shift+,", so keyOf uses the shifted key and drops shift: "alt-<", the
+// same name that a legacy terminal gives.
+func keyOf(msg tea.KeyPressMsg) string {
+	k := msg.Key()
+	if k.Mod.Contains(tea.ModShift) && k.ShiftedCode != 0 && unicode.IsPrint(k.ShiftedCode) {
+		k.Mod &^= tea.ModShift
+		k.Code = k.ShiftedCode
+		k.BaseCode = 0
+	}
+	return keyName(k.String())
 }
 
 var teaModifiers = []string{"ctrl+", "alt+", "shift+", "meta+", "hyper+", "super+"}

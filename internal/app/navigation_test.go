@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -235,6 +236,65 @@ func TestCursorKeysMove(t *testing.T) {
 	r.waitSelected("n1")
 }
 
+const (
+	pgDownKey = "\x1b[6~"
+	pgUpKey   = "\x1b[5~"
+	ctrlF     = "\x06"
+	ctrlB     = "\x02"
+)
+
+// pageKeys are the page-down and page-up keys of the default keymap, in
+// pairs.
+var pageKeys = [][2]string{{pgDownKey, pgUpKey}, {ctrlF, ctrlB}}
+
+// nodeNames gives the names of the nodes, in order.
+func nodeNames(nodes []fakeslurm.Node) []string {
+	names := make([]string, len(nodes))
+	for i, n := range nodes {
+		names[i] = n.Name
+	}
+	return names
+}
+
+// pageKeysMoveTheCursorOnePane checks that each page-down key moves the
+// cursor by the rows that the focused pane shows, and each page-up key back.
+func pageKeysMoveTheCursorOnePane(t *testing.T, r *run, names []string) {
+	t.Helper()
+	page := len(r.table())
+	if page < 3 || page*2 >= len(names) {
+		t.Fatalf("pane shows %d of %d rows; the test needs more than two pages", page, len(names))
+	}
+	r.waitSelected(names[0])
+	for _, keys := range pageKeys {
+		r.send(keys[0])
+		r.waitSelected(names[page])
+		r.send(keys[0])
+		r.waitSelected(names[2*page])
+		r.send(keys[1])
+		r.waitSelected(names[page])
+		r.send(keys[1])
+		r.waitSelected(names[0])
+	}
+	r.send("G")
+	r.waitSelected(names[len(names)-1])
+	r.send(pgDownKey)
+	r.send(pgUpKey)
+	r.waitSelected(names[len(names)-1-page])
+}
+
+func TestPageKeysMoveTheCursorOnePage(t *testing.T) {
+	t.Parallel()
+	nodes := manyNodes(90)
+	names := nodeNames(nodes)
+	r := startOnNodes(t, nodes...)
+	r.waitFor("┌ Nodes 90 ")
+
+	pageKeysMoveTheCursorOnePane(t, r, names)
+	r.send("g")
+	r.fullScreen("nodes", "Nodes")
+	pageKeysMoveTheCursorOnePane(t, r, names)
+}
+
 func TestHelpListsTheKeysInGroups(t *testing.T) {
 	t.Parallel()
 	r, _ := startOnJobs(t, []fakeslurm.Job{runningJob(1)})
@@ -245,8 +305,8 @@ func TestHelpListsTheKeysInGroups(t *testing.T) {
 	for _, group := range []string{"Nodes pane", "Jobs pane", "Both panes", "Dialogs", "Describe, JSON", "Commands"} {
 		r.waitFor(group)
 	}
-	r.waitMatch(`│    ctrl-d   Cancel the job`)
-	r.waitMatch(`│    shift-s  Sort by a column`)
+	r.waitMatch(`│    ctrl-d +Cancel the job`)
+	r.waitMatch(`│    shift-s +Sort by a column`)
 
 	r.send(escKey)
 	r.waitGone("┌ Help ")
@@ -292,7 +352,7 @@ func TestQGoesBackFromDetailAndHelpAndTypesInInputs(t *testing.T) {
 
 	r.send("?")
 	r.waitFor("┌ Help")
-	if !strings.Contains(r.screen(), "q        Quit") {
+	if !regexp.MustCompile(`q +Quit`).MatchString(r.screen()) {
 		t.Fatalf("help has no q row\n%s", r.screen())
 	}
 	r.send("q")

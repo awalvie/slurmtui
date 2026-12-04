@@ -49,7 +49,9 @@ func TestHelpIsACentredPopUp(t *testing.T) {
 	if x, _ := r.offsetOf("Nodes pane"); x != b.x+3 {
 		t.Fatalf("group name at column %d, want %d (2 cells inside the border)\n%s", x, b.x+3, r.screen())
 	}
-	if x, _ := r.offsetOf("enter    Show"); x != b.x+5 {
+	_, y := r.offsetOf("Show the jobs on the node")
+	line := r.lines()[y]
+	if x := len([]rune(line[:strings.Index(line, "enter")])); x != b.x+5 {
 		t.Fatalf("key row at column %d, want %d (indented once under the group name)\n%s", x, b.x+5, r.screen())
 	}
 	gap := -1
@@ -155,6 +157,38 @@ func TestLongHelpShowsMoreAndScrolls(t *testing.T) {
 	r.waitGone("Nodes pane")
 	r.send(escKey)
 	r.waitGone("┌ Help ")
+}
+
+// helpText gives the rows of help between the "more" markers.
+func (r *run) helpText() []string {
+	r.t.Helper()
+	rows := r.dialogRows(r.dialogBox("Help "))
+	var out []string
+	for _, row := range rows[:len(rows)-1] {
+		if s := strings.TrimSpace(row); s != "↑ more" && s != "↓ more" {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func TestHelpPagesDownAndUpWithoutSkippingARow(t *testing.T) {
+	t.Parallel()
+	cluster := fakeslurm.Start(t, fakeslurm.Cluster{Name: "lamp", Nodes: []fakeslurm.Node{idle("n1")}})
+	r := startSizedOn(t, cluster, 80, 24)
+	r.waitFor("┌ Nodes 1 ")
+	r.send("?")
+	r.waitFor("┌ Help ")
+	first := r.helpText()
+
+	for _, keys := range pageKeys {
+		r.send(keys[0])
+		r.waitFor("↑ more")
+		r.send("k")
+		r.waitUntil("the last row of the first page under ↑ more", func() bool { return r.helpText()[0] == first[len(first)-1] })
+		r.send("j" + keys[1])
+		r.waitGone("↑ more")
+	}
 }
 
 func TestKeyThatDoesNothingSaysSo(t *testing.T) {

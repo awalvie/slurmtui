@@ -5,12 +5,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/awalvie/slurmtui/internal/auth"
 	"github.com/awalvie/slurmtui/internal/clock"
 	"github.com/awalvie/slurmtui/internal/config"
+	"github.com/awalvie/slurmtui/internal/keymap"
 	"github.com/awalvie/slurmtui/internal/ui"
 )
 
@@ -48,6 +50,7 @@ func parse(args []string, stderr io.Writer) (config.Flags, error) {
 	fs.StringVar(&f.User, "user", "", "Slurm user name")
 	fs.IntVar(&f.RefreshSeconds, "refresh", 0, "refresh interval in seconds (default 5)")
 	fs.IntVar(&f.RefreshSeconds, "r", 0, "refresh interval in seconds (short)")
+	fs.StringVar(&f.Keymap, "keymap", "", "keymap: "+strings.Join(keymap.PresetNames(), " or "))
 	readOnly := fs.Bool("readonly", false, "read-only mode: no drain, resume or cancel")
 	write := fs.Bool("write", false, "allow actions, also for a read-only context")
 	if err := fs.Parse(args); err != nil {
@@ -114,7 +117,9 @@ func run(p Process) error {
 		}
 	}
 	if len(resolved.Missing) > 0 {
-		return runModel(p, ui.NewSetup(draftFrom(resolved, p.Env), connector(resolved.Dir, p.Env, p.Clock, resolved.ReadOnly), p.Clock, interval))
+		return runModel(p, ui.NewSetup(draftFrom(resolved, p.Env), connector(resolved.Dir, p.Env, p.Clock, resolved.ReadOnly), func(source ui.Source, s ui.Session) ui.Model {
+			return ui.New(source, s, resolved.Keymap, p.Clock, interval)
+		}))
 	}
 	ctx := resolved.Context
 	source, err := newAuth(ctx, p.Env, p.Clock)
@@ -125,7 +130,7 @@ func run(p Process) error {
 	if err != nil {
 		return err
 	}
-	return runModel(p, ui.New(writeGuard(client, resolved.ReadOnly), session(ctx, source, resolved.ReadOnly), p.Clock, interval))
+	return runModel(p, ui.New(writeGuard(client, resolved.ReadOnly), session(ctx, source, resolved.ReadOnly), resolved.Keymap, p.Clock, interval))
 }
 
 func runModel(p Process, model tea.Model) error {

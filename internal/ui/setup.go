@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/awalvie/slurmtui/internal/auth"
-	"github.com/awalvie/slurmtui/internal/clock"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -60,19 +58,21 @@ const (
 )
 
 type Setup struct {
-	draft    Draft
-	focus    setupField
-	connect  Connect
-	clock    clock.Clock
-	interval time.Duration
-	testing  bool
-	err      error
-	width    int
-	height   int
+	draft   Draft
+	focus   setupField
+	connect Connect
+	// open makes the Model after the setup form connects.
+	open    func(Source, Session) Model
+	testing bool
+	err     error
+	width   int
+	height  int
 }
 
-func NewSetup(draft Draft, connect Connect, clk clock.Clock, interval time.Duration) Setup {
-	return Setup{draft: draft, connect: connect, clock: clk, interval: interval}
+// NewSetup makes the setup form. open makes the Model that replaces the
+// form when it connects.
+func NewSetup(draft Draft, connect Connect, open func(Source, Session) Model) Setup {
+	return Setup{draft: draft, connect: connect, open: open}
 }
 
 type connectedMsg struct {
@@ -98,7 +98,7 @@ func (m Setup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = msg.err
 			return m, nil
 		}
-		var nodes tea.Model = New(msg.connected.Source, msg.connected.Session, m.clock, m.interval)
+		var nodes tea.Model = m.open(msg.connected.Source, msg.connected.Session)
 		nodes, _ = nodes.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
 		return nodes, nodes.Init()
 	case tea.KeyPressMsg:
@@ -133,7 +133,7 @@ func (m *Setup) editText(change func(textInput) textInput) {
 }
 
 func (m Setup) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := keyName(msg.String())
+	key := keyOf(msg)
 	if b, ok := fixedRow(always, key); ok {
 		return b.form(m)
 	}

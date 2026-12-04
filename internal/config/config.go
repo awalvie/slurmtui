@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/awalvie/slurmtui/internal/keymap"
 )
 
 const (
@@ -46,6 +48,8 @@ type Flags struct {
 	User           string
 	RefreshSeconds int
 	ReadOnly       *bool
+	// Keymap is the name of a preset, or "".
+	Keymap string
 }
 
 type Resolved struct {
@@ -53,6 +57,7 @@ type Resolved struct {
 	Context        Context
 	RefreshSeconds int
 	ReadOnly       bool
+	Keymap         keymap.Keymap
 	Missing        []Field
 	InFile         bool
 }
@@ -87,6 +92,10 @@ func Resolve(flags Flags, env map[string]string) (Resolved, error) {
 	if ctx, err = ResolvePaths(ctx, dir, env["HOME"]); err != nil {
 		return Resolved{}, err
 	}
+	keys, err := f.keymapOf(flags.Keymap, path)
+	if err != nil {
+		return Resolved{}, err
+	}
 	refresh := DefaultRefreshSeconds
 	if f.refreshSeconds != 0 {
 		refresh = f.refreshSeconds
@@ -99,9 +108,32 @@ func Resolve(flags Flags, env map[string]string) (Resolved, error) {
 		Context:        ctx,
 		RefreshSeconds: refresh,
 		ReadOnly:       readOnly(flags.ReadOnly, ctx.ReadOnly, f.readOnly),
+		Keymap:         keys,
 		Missing:        missing(ctx, env),
 		InFile:         flags.Context != "" || (flags.URL == "" && len(f.contexts) == 1),
 	}, nil
+}
+
+// keymapOf gives the keymap: the preset of the flag, else of the file, else
+// the default preset, with the overrides of the file.
+func (f file) keymapOf(flag, path string) (keymap.Keymap, error) {
+	name := keymap.DefaultPreset
+	if f.keymap != "" {
+		name = f.keymap
+	}
+	if flag != "" {
+		name = flag
+	}
+	k, err := keymap.Preset(name)
+	if err != nil {
+		// parse rejects an unknown keymap in the file, so this name is
+		// from the flag.
+		return keymap.Keymap{}, fmt.Errorf("--keymap: %w", err)
+	}
+	if k, err = f.override(k); err != nil {
+		return keymap.Keymap{}, fmt.Errorf("config %s: %w", path, err)
+	}
+	return k, nil
 }
 
 func ResolvePaths(ctx Context, dir, home string) (Context, error) {

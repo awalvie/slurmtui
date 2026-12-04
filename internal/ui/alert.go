@@ -59,7 +59,7 @@ func (a alert) page(width, height int) page {
 	room := dialogWidth(width) - boxBorders - 2*len(dialogBodyInset)
 	lines := wrapped(a.message, textStyle.Render, room)
 	rows := height - boxBorders - len(a.head(width)) - alertRows
-	return page{lines: lines, room: min(len(lines), max(rows, 1))}
+	return page{lines: lines, room: min(len(lines), max(rows, 1)), hasMarkers: true}
 }
 
 func (a alert) view(_ Model, width, height int) ([]string, string) {

@@ -51,7 +51,8 @@ func (p sortPicker) pausesRefresh() bool { return false }
 
 func (p sortPicker) move(m Model, s step) (Model, layer, tea.Cmd) {
 	last := len(sortChoices(specOf(m.current().kind))) - 1
-	p.cursor = max(min(s.from(p.cursor, last), last), 0)
+	// The picker shows all its entries, so one page is the whole list.
+	p.cursor = max(min(s.from(p.cursor, last, last+1), last), 0)
 	return m, p, nil
 }
 

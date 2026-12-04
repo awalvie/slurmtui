@@ -22,6 +22,8 @@ const (
 	Up         Action = "up"
 	Top        Action = "top"
 	Bottom     Action = "bottom"
+	PageDown   Action = "page-down"
+	PageUp     Action = "page-up"
 	Open       Action = "open"
 	Describe   Action = "describe"
 	RawJSON    Action = "raw-json"
@@ -85,6 +87,7 @@ var catalogue = []struct {
 	places []Place
 }{
 	{Down, moves}, {Up, moves}, {Top, moves}, {Bottom, moves},
+	{PageDown, everyView}, {PageUp, everyView},
 	{Open, panes}, {Describe, panes}, {RawJSON, panes}, {Sort, panes}, {Filter, panes}, {OtherPane, panes},
 	{NodeDrain, panes}, {NodeResume, panes}, {JobCancel, panes}, {JobNodes, panes},
 	{Back, all}, {Confirm, confirms},
@@ -237,7 +240,7 @@ func Default() Keymap {
 func Preset(name string) (Keymap, error) {
 	p, ok := presets[name]
 	if !ok {
-		return Keymap{}, fmt.Errorf("unknown keymap %q, want one of %s", name, strings.Join(slices.Sorted(maps.Keys(presets)), ", "))
+		return Keymap{}, fmt.Errorf("unknown keymap %q, want one of %s", name, strings.Join(PresetNames(), ", "))
 	}
 	k := Keymap{keys: map[Action][]Key{}, curated: map[string]Text{}}
 	for _, a := range Actions() {
