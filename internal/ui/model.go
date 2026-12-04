@@ -66,8 +66,8 @@ type Model struct {
 	refreshQueued bool
 }
 
-func New(source Source, session Session, clk clock.Clock, interval time.Duration) Model {
-	return Model{source: source, session: session, clock: clk, interval: interval, tables: &tableCache{}, keymap: keymap.Default(), fetching: true, stack: []frame{{kind: overviewView}}, nodePane: frame{kind: nodesView}, jobPane: frame{kind: jobsView}, focus: nodesView}
+func New(source Source, session Session, keys keymap.Keymap, clk clock.Clock, interval time.Duration) Model {
+	return Model{source: source, session: session, clock: clk, interval: interval, tables: &tableCache{}, keymap: keys, fetching: true, stack: []frame{{kind: overviewView}}, nodePane: frame{kind: nodesView}, jobPane: frame{kind: jobsView}, focus: nodesView}
 }
 
 type refreshTickMsg struct{}
@@ -152,7 +152,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := keyName(msg.String())
+	key := keyOf(msg)
 	if b, ok := fixedRow(always, key); ok {
 		return b.do(m, key)
 	}
@@ -184,6 +184,9 @@ func screenSize(width, height int) (int, int) {
 func altView(screen string) tea.View {
 	v := tea.NewView(screen)
 	v.AltScreen = true
+	// With the kitty keyboard protocol, alt-< comes as alt and shift and `,`.
+	// The terminal gives the shifted key `<` only when asked (keyOf).
+	v.KeyboardEnhancements.ReportAlternateKeys = true
 	return v
 }
 

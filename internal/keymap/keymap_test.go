@@ -10,47 +10,67 @@ import (
 
 var places = []keymap.Place{keymap.InPanes, keymap.InDetail, keymap.InDialogs, keymap.InAlert, keymap.InHelp, keymap.InSort, keymap.InFilter, keymap.InCommand}
 
-func TestEachActionOfThePresetHasAKeyInEachOfItsPlaces(t *testing.T) {
-	k := keymap.Default()
-	for _, a := range keymap.Actions() {
-		for _, p := range places {
-			if !a.In(p) {
-				continue
-			}
-			found := false
-			for _, key := range k.Keys(a) {
-				if got, ok := k.Action(key, p); ok && got == a {
-					found = true
-				}
-			}
-			if !found {
-				t.Errorf("default: %s has no key that finds it in %s (keys %v)", a, p, k.Keys(a))
-			}
+// eachPreset calls f with each preset.
+func eachPreset(t *testing.T, f func(name string, k keymap.Keymap)) {
+	t.Helper()
+	for _, name := range keymap.PresetNames() {
+		k, err := keymap.Preset(name)
+		if err != nil {
+			t.Fatalf("Preset(%s): %v", name, err)
 		}
+		f(name, k)
 	}
 }
 
-func TestNoKeyOfThePresetIsOnTwoActionsInOnePlace(t *testing.T) {
-	k := keymap.Default()
-	for _, p := range places {
-		owner := map[keymap.Key]keymap.Action{}
+func TestEachActionOfThePresetHasAKeyInEachOfItsPlaces(t *testing.T) {
+	eachPreset(t, func(name string, k keymap.Keymap) {
 		for _, a := range keymap.Actions() {
-			if !a.In(p) {
-				continue
-			}
-			for _, key := range k.Keys(a) {
-				if other, ok := owner[key]; ok {
-					t.Errorf("default: key %s is on %s and on %s, which both apply in %s", key, other, a, p)
+			for _, p := range places {
+				if !a.In(p) {
+					continue
 				}
-				owner[key] = a
+				found := false
+				for _, key := range k.Keys(a) {
+					if got, ok := k.Action(key, p); ok && got == a {
+						found = true
+					}
+				}
+				if !found {
+					t.Errorf("%s: %s has no key that finds it in %s (keys %v)", name, a, p, k.Keys(a))
+				}
 			}
 		}
+	})
+}
+
+func TestNoKeyOfThePresetIsOnTwoActionsInOnePlace(t *testing.T) {
+	eachPreset(t, func(name string, k keymap.Keymap) {
+		for _, p := range places {
+			owner := map[keymap.Key]keymap.Action{}
+			for _, a := range keymap.Actions() {
+				if !a.In(p) {
+					continue
+				}
+				for _, key := range k.Keys(a) {
+					if other, ok := owner[key]; ok {
+						t.Errorf("%s: key %s is on %s and on %s, which both apply in %s", name, key, other, a, p)
+					}
+					owner[key] = a
+				}
+			}
+		}
+	})
+}
+
+func TestThePresetsAreDefaultAndEmacs(t *testing.T) {
+	if got := keymap.PresetNames(); !slices.Equal(got, []string{"default", "emacs"}) {
+		t.Fatalf("presets = %v, want default and emacs", got)
 	}
 }
 
 func TestUnknownPresetNamesTheKnownOnes(t *testing.T) {
 	_, err := keymap.Preset("vi")
-	if err == nil || err.Error() != `unknown keymap "vi", want one of default` {
+	if err == nil || err.Error() != `unknown keymap "vi", want one of default, emacs` {
 		t.Fatalf("Preset(vi) error = %v", err)
 	}
 }
@@ -200,15 +220,20 @@ func TestEditKeysCannotLeaveTheTextFields(t *testing.T) {
 }
 
 // readlineKeys stay free in the text-field places for a later readline
-// change for all users, so no preset may bind them there.
+// change for all users, so no preset may bind them there (ADR 0005).
 var readlineKeys = []keymap.Key{"ctrl-a", "ctrl-e", "ctrl-b", "ctrl-f", "ctrl-k", "ctrl-w", "alt-b", "alt-f"}
 
-func TestThePresetLeavesTheReadlineKeysToTheTextFields(t *testing.T) {
-	k := keymap.Default()
-	for _, p := range []keymap.Place{keymap.InFilter, keymap.InCommand, keymap.InDialogs} {
-		for _, key := range readlineKeys {
-			if a, ok := k.Action(key, p); ok {
-				t.Errorf("default: %s is on %s, which applies in %s", key, a, p)
+func TestEachPresetLeavesTheReadlineKeysToTheTextFields(t *testing.T) {
+	for _, name := range keymap.PresetNames() {
+		k, err := keymap.Preset(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []keymap.Place{keymap.InFilter, keymap.InCommand, keymap.InDialogs} {
+			for _, key := range readlineKeys {
+				if a, ok := k.Action(key, p); ok {
+					t.Errorf("%s: %s is on %s, which applies in %s", name, key, a, p)
+				}
 			}
 		}
 	}

@@ -3,6 +3,8 @@ package ui
 import (
 	"maps"
 	"slices"
+
+	"github.com/awalvie/slurmtui/internal/keymap"
 )
 
 // target is the row that a describe or JSON frame shows.
@@ -141,7 +143,7 @@ func (m Model) esc() escStep {
 		}}
 	}
 	return escStep{do: func(m Model) Model {
-		return m.say(flashWarning, "esc: nothing to clear · no filter and no node scope")
+		return m.say(flashWarning, m.pressFor(keymap.Back, "%s: ")+"nothing to clear · no filter and no node scope")
 	}}
 }
 

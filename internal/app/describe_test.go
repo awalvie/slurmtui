@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,6 +176,63 @@ func TestRawJSONScrolls(t *testing.T) {
 	r.waitUntil("first lines scrolled away", func() bool { return !strings.Contains(r.screen(), `"p00"`) })
 	r.send("g")
 	r.waitFor(`"p00"`)
+}
+
+// frameText gives the rows inside a frame, by its title.
+func (r *run) frameText(title string) []string {
+	r.t.Helper()
+	top, bottom := r.frameRows(title)
+	return r.lines()[top+1 : bottom]
+}
+
+// pageKeysScrollOnePage checks that each page-down key scrolls the frame as
+// far as one j for each row that the frame shows, so the check also holds
+// when the end of the text stops the scroll. Then each page-up key goes back
+// to the first page.
+func pageKeysScrollOnePage(r *run, title string) {
+	r.t.Helper()
+	first := r.frameText(title)
+	shows := func(want []string) func() bool {
+		return func() bool { return slices.Equal(r.frameText(title), want) }
+	}
+	for _, keys := range pageKeys {
+		r.send(keys[0])
+		r.waitUntil("a scroll down", func() bool { return r.frameText(title)[0] != first[0] })
+		down := r.frameText(title)
+		r.send("g" + strings.Repeat("j", len(first)))
+		r.waitUntil("the rows of one page down", shows(down))
+		r.send(keys[1])
+		r.waitUntil("the first page", shows(first))
+	}
+}
+
+func TestRawJSONPagesDownAndUp(t *testing.T) {
+	t.Parallel()
+	partitions := make([]string, 150)
+	for i := range partitions {
+		partitions[i] = fmt.Sprintf("p%03d", i)
+	}
+	n := describedNode()
+	n.Partitions = partitions
+	cluster := fakeslurm.Start(t, fakeslurm.Cluster{Name: "lamp", Nodes: []fakeslurm.Node{n}})
+	r := startProvided(t, cluster)
+	r.waitFor("┌ Nodes 1 ")
+	r.send("y")
+	r.waitFor(`"p000"`)
+
+	pageKeysScrollOnePage(r, "JSON")
+}
+
+func TestDescribePagesDownAndUp(t *testing.T) {
+	t.Parallel()
+	cluster := fakeslurm.Start(t, fakeslurm.Cluster{Name: "lamp", Nodes: []fakeslurm.Node{idle("n01")}, Jobs: []fakeslurm.Job{describedJob()}})
+	r := startSizedOn(t, cluster, 80, 24)
+	r.fullScreen("jobs", "Jobs")
+	r.waitSelected("1234")
+	r.send("d")
+	r.waitFor("┌ Describe")
+
+	pageKeysScrollOnePage(r, "Describe")
 }
 
 func describedJob() fakeslurm.Job {

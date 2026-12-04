@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/awalvie/slurmtui/internal/keymap"
 	"github.com/awalvie/slurmtui/internal/readme"
 )
 
@@ -15,6 +16,16 @@ func TestReadmeConfigExample(t *testing.T) {
 	f, err := parse([]byte(example))
 	if err != nil {
 		t.Fatalf("README.md config example: %v", err)
+	}
+
+	for _, name := range keymap.PresetNames() {
+		k, err := keymap.Preset(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.override(k); err != nil {
+			t.Errorf("README.md config example: keys with the %s keymap: %v", name, err)
+		}
 	}
 
 	top := map[string]bool{}

@@ -69,43 +69,45 @@ scontrol token lifespan=86400   # prints SLURM_JWT=...
 | `--context` | Use a context from the config file |
 | `--user` | Slurm user name |
 | `--refresh`, `-r` | Refresh interval in seconds (default 5) |
+| `--keymap` | Keys: `default` or `emacs` |
 | `--readonly` | No drain, resume or cancel |
 | `--write` | Allow actions, also for a read-only context |
 
 ## Keys
 
-`?` shows all keys.
+`?` shows all keys. `--keymap emacs` or `keymap: emacs` in the config picks the emacs keys.
 
 **Move**
 
-| Key | Does |
-|---|---|
-| `j` `k` | Up and down |
-| `g` `G` | First and last row |
-| `tab` | Other pane |
-| `esc` | Clear the filter, then the scope, then back |
-| `q` `:q` | Quit |
+| default | emacs | Does |
+|---|---|---|
+| `j` `k` | `n` `p` | Up and down |
+| `g` `G` | `alt-<` `alt->` | First and last row |
+| `pgdown` `pgup` | `ctrl-v` `alt-v` | One page down or up |
+| `tab` | `tab` | Other pane |
+| `esc` | `ctrl-g` | Clear the filter, then the scope, then back |
+| `q` `:q` | `q` `:q` | Quit |
 
 **Look**
 
-| Key | Does |
-|---|---|
-| `enter` | Jobs on the node, or describe the job |
-| `o` | Nodes of the job |
-| `d` | Describe |
-| `y` | Raw JSON |
-| `/` | Filter (regex, `!` inverts) |
-| `shift-s` | Sort by a column |
-| `ctrl-r` | Refresh now |
-| `:nodes` `:jobs` `:ov` | Nodes, jobs or both |
+| default | emacs | Does |
+|---|---|---|
+| `enter` | `enter` | Jobs on the node, or describe the job |
+| `o` | `o` | Nodes of the job |
+| `d` | `d` | Describe |
+| `y` | `y` | Raw JSON |
+| `/` | `ctrl-s` | Filter (regex, `!` inverts) |
+| `shift-s` | `s` | Sort by a column |
+| `ctrl-r` | `g` | Refresh now |
+| `:nodes` `:jobs` `:ov` | `:nodes` `:jobs` `:ov` | Nodes, jobs or both |
 
 **Act**
 
-| Key | Does |
-|---|---|
-| `D` | Drain the node |
-| `U` | Resume the node |
-| `ctrl-d` | Cancel the job |
+| default | emacs | Does |
+|---|---|---|
+| `D` | `D` | Drain the node |
+| `U` | `U` | Resume the node |
+| `ctrl-d` | `k` | Cancel the job |
 
 ## Config
 
@@ -115,6 +117,9 @@ slurmtui reads `~/.config/slurmtui/config.yaml`. Each context is one cluster.
 slurmtui:
   refreshRate: 5                  # seconds, for all contexts
   readOnly: false                 # true: no drain, resume or cancel
+  keymap: default                 # or emacs
+  keys:                           # the keys of an action; [] for none
+    describe: [d, i]
   contexts:
     prod:
       url: https://slurm.example:6820
@@ -127,7 +132,7 @@ slurmtui:
       tokenEnv: SLURM_JWT         # environment variable with the token
 ```
 
-Relative paths start from the config directory. Pick a context with `slurmtui --context prod`.
+`keys:` gives the full key list of an action, in place of the keys of the keymap. The action names are in [docs/ux.md](docs/ux.md#keymaps). Relative paths start from the config directory. Pick a context with `slurmtui --context prod`.
 
 ## Develop
 

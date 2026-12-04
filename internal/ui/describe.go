@@ -29,6 +29,9 @@ func (m Model) openDetail(kind view) Model {
 type page struct {
 	lines []string
 	room  int
+	// hasMarkers is true for a pop-up page, whose first and last rows can be
+	// a "more" marker.
+	hasMarkers bool
 }
 
 func (m Model) pageOf(f frame) page {
@@ -70,7 +73,17 @@ func (p page) marked(top int) []string {
 
 // scrolled applies a move to the first row that shows.
 func (p page) scrolled(top int, s step) int {
-	return p.clamp(s.from(p.clamp(top), len(p.lines)))
+	return p.clamp(s.from(p.clamp(top), len(p.lines), p.step()))
+}
+
+// step is the rows of one page. On a pop-up, the markers cover two rows. So
+// that a page down shows the row that the "↓ more" marker hid, it moves two
+// rows less.
+func (p page) step() int {
+	if p.hasMarkers {
+		return max(p.room-2, 1)
+	}
+	return p.room
 }
 
 func (m Model) scroll(s step) (Model, tea.Cmd) {

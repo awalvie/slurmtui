@@ -58,6 +58,32 @@ _Avoid_: Kill, delete, scancel
 A set of jobs that share one ID and differ only by task ID, shown as `1234_[3-100]` while tasks are pending.
 _Avoid_: Job array task list
 
+### Keys
+
+**Action**:
+A named thing that a key does, such as `down` or `job-cancel`, in a fixed set of places. Its name is part of the config.
+_Avoid_: Command, binding, shortcut
+
+**Keymap**:
+The keys of each Action: a Preset with the user's overrides.
+_Avoid_: Key bindings, keyboard layout
+
+**Preset**:
+A full Keymap that slurmtui ships: `default` or `emacs`. One Preset replaces the other; they do not add up.
+_Avoid_: Profile, theme, mode
+
+**Override**:
+One entry of `keys:` in the config: the full key list of one Action, in place of the list of the Preset. `[]` unbinds the Action.
+_Avoid_: Remap, custom binding
+
+**Place**:
+Where an Action can apply: panes, detail, dialogs, alert, help, sort, filter or command. The code sets the places of each Action; the config cannot change them.
+_Avoid_: Context (a Context is a cluster in the config), mode, scope
+
+**Display row**:
+One Help row or hint. It shows the keys of one or more Actions, for example `down` and `up` in `j/k ↑/↓`.
+_Avoid_: Binding, help entry
+
 ### Screen
 
 **Overview**:

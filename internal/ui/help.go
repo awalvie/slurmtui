@@ -167,7 +167,7 @@ func (h helpPopup) pausesRefresh() bool { return false }
 func (h helpPopup) page(m Model, width, height int) page {
 	lines := helpLines(m.keymap, m.session.ReadOnly, width-boxBorders-helpRightInset)
 	rows := max(height-boxBorders-1, 1)
-	return page{lines: lines, room: min(rows, len(lines))}
+	return page{lines: lines, room: min(rows, len(lines)), hasMarkers: true}
 }
 
 func (h helpPopup) view(m Model, width, height int) ([]string, string) {
