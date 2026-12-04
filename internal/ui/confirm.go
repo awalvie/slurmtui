@@ -65,6 +65,8 @@ func (c confirm) place() place { return dialogs }
 // while the user decides.
 func (c confirm) pausesRefresh() bool { return true }
 
+func (c confirm) takesText() bool { return c.focus == focusField }
+
 // key types into the field when it has the focus.
 func (c confirm) key(m Model, msg tea.KeyPressMsg) (Model, layer, tea.Cmd) {
 	if c.focus == focusField {
@@ -99,20 +101,26 @@ func (c confirm) moveFocus(delta int) confirm {
 	return c
 }
 
-// move is tab, shift-tab and the arrows. On the field, h and l are text.
-func (c confirm) move(m Model, key string) (Model, layer, tea.Cmd) {
-	switch {
-	case key == "tab":
-		return m, c.moveFocus(1), nil
-	case key == "shift+tab":
-		return m, c.moveFocus(-1), nil
-	case c.focus == focusField:
-		if key == "h" || key == "l" {
-			c.input += textInput(key)
-		}
-	case key == "left" || key == "h":
+func (c confirm) next(m Model, _ string) (Model, layer, tea.Cmd) {
+	return m, c.moveFocus(1), nil
+}
+
+func (c confirm) prev(m Model, _ string) (Model, layer, tea.Cmd) {
+	return m, c.moveFocus(-1), nil
+}
+
+// left focuses the action button. On the field it does nothing: the field
+// has no cursor to move.
+func (c confirm) left(m Model, _ string) (Model, layer, tea.Cmd) {
+	if c.focus != focusField {
 		c.focus = focusAction
-	case key == "right" || key == "l":
+	}
+	return m, c, nil
+}
+
+// right focuses the Keep button. On the field it does nothing.
+func (c confirm) right(m Model, _ string) (Model, layer, tea.Cmd) {
+	if c.focus != focusField {
 		c.focus = focusKeep
 	}
 	return m, c, nil
